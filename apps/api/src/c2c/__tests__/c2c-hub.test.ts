@@ -23,8 +23,10 @@ import { AuditLogger } from "../hub-core/audit.js";
 import { IncidentTracker } from "../hub-core/incident-tracker.js";
 import { HeartbeatMonitor } from "../health/heartbeat.js";
 import { APCO_INCIDENT_TYPES, isValidIncidentTypeCode } from "../common-codes/incident-types.js";
-import { mapSSIncidentType } from "../common-codes/mappers/southern-software.js";
-import { mapCSIncidentType } from "../common-codes/mappers/centralsquare.js";
+import { mapSSIncidentType, mapAPCOToSSIncidentType } from "../common-codes/mappers/southern-software.js";
+import { mapCSIncidentType, mapAPCOToCSIncidentType } from "../common-codes/mappers/centralsquare.js";
+import { parseStreetAddress } from "../cad-adapters/address-parser.js";
+import { hourInTimezone } from "../transfer-rules/engine.js";
 
 function sampleEido(overrides?: Partial<EidoEnvelope["incident"]> & { sender?: string }): EidoEnvelope {
   const now = new Date().toISOString();
@@ -108,6 +110,94 @@ describe("C2C common codes", () => {
     expect(mapSSIncidentType("MVA")).toBe("TC-MVC");
     expect(mapSSIncidentType("not-a-real-type")).toBeNull();
     expect(mapCSIncidentType("MVC")).toBe("TC-MVC");
+  });
+});
+
+describe("APCO reverse mappers (hub → vendor writes)", () => {
+  it("maps APCO back to canonical vendor codes", () => {
+    expect(mapAPCOToSSIncidentType("TC-MVC")).toBe("MVA");
+    expect(mapAPCOToCSIncidentType("TC-MVC")).toBe("MVC");
+    expect(mapAPCOToSSIncidentType("LA-ASLT")).toBe("ASSAULT");
+    expect(mapAPCOToCSIncidentType("ME-CARDIAC")).toBe("CARDIAC");
+  });
+
+  it("falls back to any vendor code in the same APCO category", () => {
+    expect(mapAPCOToSSIncidentType("FI-UNK")).toBe("FIRE");
+    expect(mapAPCOToCSIncidentType("ME-CP")).toBe("MED");
+  });
+
+  it("passes unknown APCO codes through for the vendor to map", () => {
+    expect(mapAPCOToSSIncidentType("OT-UNKNOWN")).toBe("OT-UNKNOWN");
+    expect(mapAPCOToCSIncidentType("")).toBe("OT");
+  });
+});
+
+describe("street address parser", () => {
+  it("parses number, pre-directional, name, and type", () => {
+    expect(parseStreetAddress("123 N Main St")).toMatchObject({
+      Number: "123",
+      PreDirectional: "N",
+      StreetName: "Main",
+      StreetType: "St",
+    });
+  });
+
+  it("extracts unit suffixes", () => {
+    expect(parseStreetAddress("456 Church Ave Apt 2B")).toMatchObject({
+      Number: "456",
+      StreetName: "Church",
+      StreetType: "Ave",
+      Unit: "2B",
+    });
+  });
+
+  it("keeps post-directionals", () => {
+    expect(parseStreetAddress("123 Main St NW")).toMatchObject({
+      StreetName: "Main",
+      StreetType: "St",
+      PostDirectional: "NW",
+    });
+  });
+
+  it("detects highway intersections joined with 'and'", () => {
+    expect(parseStreetAddress("I-26 and US-78")).toMatchObject({
+      StreetName: "I-26",
+      CrossStreet: "US-78",
+      IntersectionType: "AT",
+    });
+  });
+
+  it("detects ampersand intersections", () => {
+    expect(parseStreetAddress("Main St & Church Ave")).toMatchObject({
+      StreetName: "Main",
+      StreetType: "St",
+      CrossStreet: "Church Ave",
+      IntersectionType: "AT",
+    });
+  });
+
+  it("does not mis-split place names containing 'and'", () => {
+    expect(parseStreetAddress("Salt and Pepper Diner").StreetName).toBe("Salt and Pepper Diner");
+  });
+
+  it("falls back to the full string for non-street locations", () => {
+    expect(parseStreetAddress("Walmart Supercenter").StreetName).toBe("Walmart Supercenter");
+    expect(parseStreetAddress("").StreetName).toBe("UNKNOWN");
+  });
+});
+
+describe("transfer rule timezones", () => {
+  it("resolves hours in the configured IANA timezone", () => {
+    const noonUtc = new Date("2026-01-15T12:00:00Z");
+    expect(hourInTimezone(noonUtc, "America/New_York")).toBe(7);
+    expect(hourInTimezone(noonUtc, "Asia/Tokyo")).toBe(21);
+  });
+
+  it("falls back to UTC on missing or invalid timezones", () => {
+    const noonUtc = new Date("2026-01-15T12:00:00Z");
+    expect(hourInTimezone(noonUtc, "")).toBe(12);
+    expect(hourInTimezone(noonUtc, undefined)).toBe(12);
+    expect(hourInTimezone(noonUtc, "Not/AZone")).toBe(12);
   });
 });
 

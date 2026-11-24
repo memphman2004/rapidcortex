@@ -26,3 +26,28 @@ export function mapCSIncidentType(csType: string): APCOIncidentTypeCode | null {
   if (isValidIncidentTypeCode(trimmed)) return trimmed;
   return null;
 }
+
+/** Reverse lookup built from CS_TO_APCO; first CS code wins on APCO collisions. */
+const APCO_TO_CS: Record<string, string> = Object.fromEntries(
+  Object.entries(CS_TO_APCO)
+    .reverse()
+    .map(([cs, apco]) => [apco, cs]),
+);
+
+/**
+ * Best-effort APCO → CS native call-type code for outbound (hub → CS CAD)
+ * writes. Falls back to any CS code in the same APCO category, then to the
+ * APCO code itself — APCO is the cross-agency lingua franca and the vendor
+ * maps unknown codes on their side.
+ */
+export function mapAPCOToCSIncidentType(apcoType: string): string {
+  const upper = apcoType.trim().toUpperCase();
+  if (!upper) return "OT";
+  const direct = APCO_TO_CS[upper];
+  if (direct) return direct;
+  const prefix = upper.split("-")[0];
+  for (const [cs, apco] of Object.entries(CS_TO_APCO)) {
+    if (apco.startsWith(`${prefix}-`)) return cs;
+  }
+  return upper;
+}

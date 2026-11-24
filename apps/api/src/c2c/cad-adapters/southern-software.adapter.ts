@@ -38,7 +38,8 @@ import {
 } from './adapter.interface.js';
 import { CadHttpClient, AdapterDisabledError } from './http-client.js';
 import { assertCadWritebackEnabled } from './writeback-gate.js';
-import { mapSSIncidentType } from '../common-codes/mappers/southern-software.js';
+import { mapSSIncidentType, mapAPCOToSSIncidentType } from '../common-codes/mappers/southern-software.js';
+import { parseStreetAddress } from './address-parser.js';
 import type {
   EidoEnvelope,
   EidoDispatchConfirmation,
@@ -261,7 +262,7 @@ function mapSSToEido(ss: SSIncident, agencyId: string, agencyName: string): Eido
       Location: {
         Address: {
           FullAddress: ss.address,
-          StreetName: ss.address,  // TODO: parse once we have SS address format
+          ...parseStreetAddress(ss.address),
           City: ss.city,
           State: 'SC',
           County: ss.county,
@@ -308,7 +309,7 @@ function mapSSToEido(ss: SSIncident, agencyId: string, agencyName: string): Eido
 function mapEidoToSS(eido: EidoEnvelope): Partial<SSIncident> {
   const incident = eido.incident;
   return {
-    callType: incident.CallType,  // TODO: reverse-map from APCO to SS codes
+    callType: mapAPCOToSSIncidentType(incident.CallType),
     priority: incident.Priority,
     address: incident.Location.Address.FullAddress,
     city: incident.Location.Address.City,

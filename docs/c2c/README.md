@@ -45,6 +45,29 @@ Use `apiKey` **or** OAuth (`clientId` + `clientSecret` + `authTokenUrl`). Until 
 
 Admin UI: `/{jurisdiction}/admin/cad/c2c`.
 
+## Onboarding a customer (runbook)
+
+1. **Deploy / verify the stack.** `bash scripts/deploy-c2c-api-dev.sh` (attaches
+   `/api/c2c/*` + `/api/public/c2c/*` routes to the stack-2 HttpApi; forces
+   `CAD_WRITEBACK_ENABLED=false`). Verify:
+   `aws apigatewayv2 get-routes --api-id t4bdwpjfs5 | grep c2c` returns 10 routes.
+2. **Pick the customer's slot** (CAD_A–H) to match their vendor; relabel in the
+   admin UI if needed.
+3. **Create the slot secret** at `rapid-cortex/c2c/{agencyId}/{slot}` (JSON shape
+   above). Inbound-only pilots only need `webhookSecret` (+ optional
+   `agencyCode`); add `baseUrl` + auth when the vendor API is ready.
+4. **Enable the slot** in the admin UI (`on` + `inbound`; keep `outbound` off).
+5. **Hand the vendor** their webhook URL from the admin UI and the HMAC secret
+   (`x-cad-signature: sha256=<hex>` of the raw body), plus the vendor spec doc
+   for their CAD (`SOUTHERN_SOFTWARE_API_SPEC.md` / `CENTRALSQUARE_API_SPEC.md`).
+6. **Smoke test**: signed vendor test incident → `status: OK` with routing
+   result → incident visible in `GET /api/c2c/incidents` → audit event written.
+7. **Vendor UAT**, then go-live: monitor the first shift, watch
+   `GET /api/c2c/health` and the DLQ alarm.
+8. **Outbound / write-back** stays off until the agency signs the CAD write-back
+   addendum and UAT passes; only then flip `CAD_WRITEBACK_ENABLED` (never in
+   prod before go/no-go per repo policy).
+
 ## Paths
 
 | Path | Purpose |

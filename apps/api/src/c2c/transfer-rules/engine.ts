@@ -194,6 +194,29 @@ function isInBoundingBox(lat: number, lon: number, box: BoundingBox): boolean {
     && lon >= box.minLon && lon <= box.maxLon;
 }
 
+/**
+ * Current hour (0–23) in an IANA timezone for TIME_OF_DAY conditions.
+ * Falls back to UTC when the timezone is missing or not a valid IANA name
+ * so a bad rule config can never crash evaluation.
+ */
+export function hourInTimezone(date: Date, timezone: string | undefined): number {
+  const tz = timezone?.trim();
+  if (tz) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        hour: 'numeric',
+        hour12: false,
+      }).formatToParts(date);
+      const hour = Number(parts.find((p) => p.type === 'hour')?.value);
+      if (Number.isFinite(hour)) return hour % 24;
+    } catch {
+      // Invalid IANA timezone — fall through to UTC.
+    }
+  }
+  return date.getUTCHours();
+}
+
 // ─── Rules Engine ─────────────────────────────────────────────────────────
 
 export class TransferRulesEngine {
@@ -350,9 +373,7 @@ export class TransferRulesEngine {
       }
 
       case 'TIME_OF_DAY': {
-        const now = new Date();
-        // TODO: respect timezone
-        const hour = now.getUTCHours();
+        const hour = hourInTimezone(new Date(), condition.timezone);
         if (condition.startHour <= condition.endHour) {
           return hour >= condition.startHour && hour < condition.endHour;
         } else {

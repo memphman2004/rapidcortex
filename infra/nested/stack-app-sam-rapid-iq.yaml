@@ -96,7 +96,6 @@ Parameters:
   ApprovedCorsOrigins:
     Type: String
     Default: "https://www.rapidcortex.us,https://rapidcortex.us,https://app.rapidcortex.us,https://report.rapidcortex.us"
-
 Conditions:
   HasHttpApiJwtAuthorizer: !Not [!Equals [!Ref HttpApiJwtAuthorizerId, ""]]
   HasAnthropicApiKeySecretArn: !Not [!Equals [!Ref AnthropicApiKeySecretArn, ""]]
@@ -439,7 +438,15 @@ Resources:
       Principal: events.amazonaws.com
       SourceArn: !GetAtt RapidIqRampMonitor.Arn
 
-  RapidIqHttpIntegration:
+  # DeletionPolicy: Retain prevents CF from calling DeleteIntegration on a potentially
+  # RapidIqHttpIntegration is intentionally absent from this template.
+  # It had stale physical ID o43nw9r (deleted by a rollback cascade) and was
+  # replaced by RapidIqHttpIntegrationV2 below. DeletionPolicy: Retain on the old
+  # resource ensured CF did not attempt DELETE on a non-existent resource.
+  #
+  # Fresh integration — logical rename forces CF to CREATE a new physical resource
+  # without depending on the stale o43nw9r integration ID.
+  RapidIqHttpIntegrationV2:
     Type: AWS::ApiGatewayV2::Integration
     Properties:
       ApiId: !Ref HttpApiId
@@ -460,7 +467,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "GET /api/rapid-iq/opportunities"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -469,7 +476,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "GET /api/rapid-iq/opportunities/{opportunityId}"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -478,7 +485,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "PATCH /api/rapid-iq/opportunities/{opportunityId}"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -487,7 +494,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "GET /api/rapid-iq/opportunities/{opportunityId}/signals"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -496,7 +503,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "GET /api/rapid-iq/opportunities/{opportunityId}/contacts"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -505,7 +512,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "GET /api/rapid-iq/opportunities/{opportunityId}/sources"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -514,7 +521,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/rapid-iq/refresh"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -523,7 +530,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "GET /api/rapid-iq/refresh/status"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -532,7 +539,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/rapid-iq/talking-points"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -541,7 +548,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/rapid-iq/outreach"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -550,7 +557,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/rapid-iq/rfp-outline"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -559,7 +566,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/rapid-iq/agency-profile"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -568,7 +575,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/rapid-iq/research-agency"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -577,7 +584,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/rapid-iq/competitor-intel"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -586,7 +593,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/rapid-iq/signal-chat"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -595,7 +602,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/rapid-iq/search-contacts"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
@@ -604,7 +611,7 @@ Resources:
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/rapid-iq/convert-to-lead"
-      Target: !Sub "integrations/${RapidIqHttpIntegration}"
+      Target: !Sub "integrations/${RapidIqHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 

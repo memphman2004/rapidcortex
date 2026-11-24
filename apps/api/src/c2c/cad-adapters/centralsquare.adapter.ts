@@ -36,7 +36,8 @@ import {
 } from './adapter.interface.js';
 import { CadHttpClient, AdapterDisabledError } from './http-client.js';
 import { assertCadWritebackEnabled } from './writeback-gate.js';
-import { mapCSIncidentType } from '../common-codes/mappers/centralsquare.js';
+import { mapCSIncidentType, mapAPCOToCSIncidentType } from '../common-codes/mappers/centralsquare.js';
+import { parseStreetAddress } from './address-parser.js';
 import type {
   EidoEnvelope,
   EidoDispatchConfirmation,
@@ -336,7 +337,7 @@ function mapCSToEido(cs: CSIncident, agencyId: string, agencyName: string): Eido
       Location: {
         Address: {
           FullAddress: cs.locationAddress,
-          StreetName: cs.locationAddress,  // TODO: parse when we have CS address format
+          ...parseStreetAddress(cs.locationAddress),
           City: cs.locationCity,
           State: cs.locationState ?? 'SC',
           PostalCode: cs.locationZip,
@@ -391,7 +392,7 @@ function mapCSToEido(cs: CSIncident, agencyId: string, agencyName: string): Eido
 function mapEidoToCS(eido: EidoEnvelope): Partial<CSIncident> {
   const inc = eido.incident;
   return {
-    callTypeCode: inc.CallType,  // TODO: reverse-map APCO → CS
+    callTypeCode: mapAPCOToCSIncidentType(inc.CallType),
     callTypeDescription: inc.CallTypeDescription,
     priorityCode: inc.Priority,
     locationAddress: inc.Location.Address.FullAddress,

@@ -449,7 +449,7 @@ Resources:
             FunctionResponseTypes:
               - ReportBatchItemFailures
 
-  C2cHttpIntegration:
+  C2cHttpIntegrationV2:
     Type: AWS::ApiGatewayV2::Integration
     Properties:
       ApiId: !Ref HttpApiId
@@ -457,7 +457,7 @@ Resources:
       IntegrationUri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${C2cHttpFunction.Arn}/invocations
       PayloadFormatVersion: "2.0"
 
-  C2cWebhookIntegration:
+  C2cWebhookIntegrationV2:
     Type: AWS::ApiGatewayV2::Integration
     Properties:
       ApiId: !Ref HttpApiId
@@ -481,85 +481,85 @@ Resources:
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApiId}/*
 
-  RouteC2cProxy:
+  RouteC2cProxyV2:
     Type: AWS::ApiGatewayV2::Route
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "ANY /api/c2c/{proxy+}"
-      Target: !Sub "integrations/${C2cHttpIntegration}"
+      Target: !Sub "integrations/${C2cHttpIntegrationV2}"
       AuthorizationType: !If [HasHttpApiJwtAuthorizer, JWT, NONE]
       AuthorizerId: !If [HasHttpApiJwtAuthorizer, !Ref HttpApiJwtAuthorizerId, !Ref AWS::NoValue]
 
-  RouteC2cWebhookA:
+  RouteC2cWebhookAV2:
     Type: AWS::ApiGatewayV2::Route
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-a/events"
-      Target: !Sub "integrations/${C2cWebhookIntegration}"
+      Target: !Sub "integrations/${C2cWebhookIntegrationV2}"
       AuthorizationType: NONE
 
-  RouteC2cWebhookB:
+  RouteC2cWebhookBV2:
     Type: AWS::ApiGatewayV2::Route
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-b/events"
-      Target: !Sub "integrations/${C2cWebhookIntegration}"
+      Target: !Sub "integrations/${C2cWebhookIntegrationV2}"
       AuthorizationType: NONE
 
-  RouteC2cWebhookC:
+  RouteC2cWebhookCV2:
     Type: AWS::ApiGatewayV2::Route
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-c/events"
-      Target: !Sub "integrations/${C2cWebhookIntegration}"
+      Target: !Sub "integrations/${C2cWebhookIntegrationV2}"
       AuthorizationType: NONE
 
-  RouteC2cWebhookD:
+  RouteC2cWebhookDV2:
     Type: AWS::ApiGatewayV2::Route
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-d/events"
-      Target: !Sub "integrations/${C2cWebhookIntegration}"
+      Target: !Sub "integrations/${C2cWebhookIntegrationV2}"
       AuthorizationType: NONE
 
-  RouteC2cWebhookE:
+  RouteC2cWebhookEV2:
     Type: AWS::ApiGatewayV2::Route
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-e/events"
-      Target: !Sub "integrations/${C2cWebhookIntegration}"
+      Target: !Sub "integrations/${C2cWebhookIntegrationV2}"
       AuthorizationType: NONE
 
-  RouteC2cWebhookF:
+  RouteC2cWebhookFV2:
     Type: AWS::ApiGatewayV2::Route
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-f/events"
-      Target: !Sub "integrations/${C2cWebhookIntegration}"
+      Target: !Sub "integrations/${C2cWebhookIntegrationV2}"
       AuthorizationType: NONE
 
-  RouteC2cWebhookG:
+  RouteC2cWebhookGV2:
     Type: AWS::ApiGatewayV2::Route
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-g/events"
-      Target: !Sub "integrations/${C2cWebhookIntegration}"
+      Target: !Sub "integrations/${C2cWebhookIntegrationV2}"
       AuthorizationType: NONE
 
-  RouteC2cWebhookH:
+  RouteC2cWebhookHV2:
     Type: AWS::ApiGatewayV2::Route
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-h/events"
-      Target: !Sub "integrations/${C2cWebhookIntegration}"
+      Target: !Sub "integrations/${C2cWebhookIntegrationV2}"
       AuthorizationType: NONE
 
-  RouteC2cWebhookSlot:
+  RouteC2cWebhookSlotV2:
     Type: AWS::ApiGatewayV2::Route
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/{slot}/events"
-      Target: !Sub "integrations/${C2cWebhookIntegration}"
+      Target: !Sub "integrations/${C2cWebhookIntegrationV2}"
       AuthorizationType: NONE
 
   AlarmC2cDlq:

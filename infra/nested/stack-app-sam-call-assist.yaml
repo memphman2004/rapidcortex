@@ -548,11 +548,14 @@ Resources:
       Policies:
         - !Ref AppManagedPolicyCallAssistDynamo
 
-  # ConnectCallAssistDisconnectPermission: DEFERRED — added in follow-up after first deploy.
-  # EarlyValidation::ResourceExistenceCheck fires for Lambda Permissions when the
-  # referenced function does not yet exist, even when wrapped in !If. After
-  # CallAssistDisconnectFunction is first created, re-add this permission:
-  #   FunctionName: !Sub "${ManagedPolicyNamePrefix}-call-assist-disconnect-${DeploymentStage}"
+  ConnectCallAssistDisconnectPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Sub "${ManagedPolicyNamePrefix}-call-assist-disconnect-${DeploymentStage}"
+      Action: lambda:InvokeFunction
+      Principal: connect.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+  # (Originally DEFERRED — function now exists, permission re-added 2026-11-23)
   #   Action: lambda:InvokeFunction
   #   Principal: connect.amazonaws.com
   #   SourceAccount: !Ref AWS::AccountId
@@ -756,15 +759,22 @@ Resources:
       Policies:
         - !Ref AppManagedPolicyCallAssistDynamo
 
-  # ConnectNovaSessionStartPermission: DEFERRED — same as ConnectCallAssistDisconnectPermission.
-  # Re-add after NovaSessionStartFunction is first created:
-  #   FunctionName: !Sub "${ManagedPolicyNamePrefix}-nova-session-start-${DeploymentStage}"
-  #   Action: lambda:InvokeFunction / Principal: connect.amazonaws.com / SourceAccount: !Ref AWS::AccountId
+  ConnectNovaSessionStartPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Sub "${ManagedPolicyNamePrefix}-nova-session-start-${DeploymentStage}"
+      Action: lambda:InvokeFunction
+      Principal: connect.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
 
-  # ConnectNovaSessionAwaitPermission: DEFERRED — same as above.
-  # Re-add after NovaSessionAwaitFunction is first created:
-  #   FunctionName: !Sub "${ManagedPolicyNamePrefix}-nova-session-await-${DeploymentStage}"
-  #   Action: lambda:InvokeFunction / Principal: connect.amazonaws.com / SourceAccount: !Ref AWS::AccountId
+  ConnectNovaSessionAwaitPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Sub "${ManagedPolicyNamePrefix}-nova-session-await-${DeploymentStage}"
+      Action: lambda:InvokeFunction
+      Principal: connect.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+  # (Originally DEFERRED — functions now exist, permissions re-added 2026-11-23)
 
   NovaSonicGatewayCluster:
     Type: AWS::ECS::Cluster
@@ -1083,9 +1093,8 @@ Outputs:
     Value: !Sub "rapid-cortex-agency-keywords-${DeploymentStage}"
   NovaSessionStartFunctionArn:
     Description: Connect InvokeLambda ARN for Nova Sonic session start
-    # Both branches use !Sub so neither branch ever resolves to an invalid ARN
-    # (CloudFormation VALIDATION_FAILED checks all !If branches; !GetAtt on a
-    # not-yet-created conditional resource also fails early validation).
+    # Use !Sub (not !GetAtt) to avoid EarlyValidation::ResourceExistenceCheck on first
+    # deploy — CFN resolves !If branches at changeset time and checks function existence.
     Value: !If
       - HasExistingNovaSessionStartFunctionName
       - !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${ExistingNovaSessionStartFunctionName}"
