@@ -380,7 +380,7 @@ Resources:
     Type: AWS::Serverless::Function
     Metadata:
       BuildMethod: makefile
-      BuildTarget: build-function
+      BuildTarget: build-C2cFunction
     Properties:
       CodeUri: ../../apps/api/
       Handler: dist/handlers/c2c/http.handler
@@ -392,7 +392,7 @@ Resources:
     Type: AWS::Serverless::Function
     Metadata:
       BuildMethod: makefile
-      BuildTarget: build-function
+      BuildTarget: build-C2cFunction
     Properties:
       CodeUri: ../../apps/api/
       Handler: dist/handlers/c2c/webhook.handler
@@ -406,7 +406,7 @@ Resources:
     Type: AWS::Serverless::Function
     Metadata:
       BuildMethod: makefile
-      BuildTarget: build-function
+      BuildTarget: build-C2cFunction
     Properties:
       CodeUri: ../../apps/api/
       Handler: dist/lambdas/c2cHeartbeat.handler
@@ -426,7 +426,7 @@ Resources:
     Type: AWS::Serverless::Function
     Metadata:
       BuildMethod: makefile
-      BuildTarget: build-function
+      BuildTarget: build-C2cFunction
     Properties:
       CodeUri: ../../apps/api/
       Handler: dist/lambdas/c2cBridge.handler

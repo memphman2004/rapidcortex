@@ -2,7 +2,7 @@
 # Otherwise copy from SAM_NODE_MODULES_SRC (frozen snapshot) or ./node_modules.
 # SAM_NODE_MODULES_HARDLINK=1 uses cp -al (same filesystem) — far faster than rsync for N functions.
 # Parallel rsync of a live apps/api/node_modules tree races (ENOENT / make Error 23).
-.PHONY: build-function build-GrantIngestorFunction build-GrantMatcherFunction build-FieldCommandHttpFunction build-LiveAssistHttpFunction
+.PHONY: build-function build-GrantIngestorFunction build-GrantMatcherFunction build-FieldCommandHttpFunction build-LiveAssistHttpFunction build-C2cFunction
 build-function:
 	mkdir -p "$(ARTIFACTS_DIR)"
 	COPYFILE_DISABLE=1 cp -R dist package.json "$(ARTIFACTS_DIR)/"
@@ -56,6 +56,19 @@ build-LiveAssistHttpFunction:
 	COPYFILE_DISABLE=1 cp -RL node_modules/rapid-cortex-security "$(ARTIFACTS_DIR)/node_modules/rapid-cortex-security"
 	COPYFILE_DISABLE=1 cp -RL node_modules/zod "$(ARTIFACTS_DIR)/node_modules/zod"
 	COPYFILE_DISABLE=1 cp -RL node_modules/@noble/hashes "$(ARTIFACTS_DIR)/node_modules/@noble/hashes"
+
+# C2C (CAD-to-CAD) functions import rapid-cortex-shared, rapid-cortex-security,
+# zod, @noble/hashes, and jose (Cognito JWT verify in lib/auth.js). They attach no
+# Lambda layer, so ship the packages directly. @aws-sdk/* comes from the nodejs20.x runtime.
+build-C2cFunction:
+	$(MAKE) build-function ARTIFACTS_DIR="$(ARTIFACTS_DIR)"
+	mkdir -p "$(ARTIFACTS_DIR)/node_modules/@noble"
+	rm -rf "$(ARTIFACTS_DIR)/node_modules/rapid-cortex-shared" "$(ARTIFACTS_DIR)/node_modules/rapid-cortex-security" "$(ARTIFACTS_DIR)/node_modules/zod" "$(ARTIFACTS_DIR)/node_modules/@noble/hashes" "$(ARTIFACTS_DIR)/node_modules/jose"
+	COPYFILE_DISABLE=1 cp -RL node_modules/rapid-cortex-shared "$(ARTIFACTS_DIR)/node_modules/rapid-cortex-shared"
+	COPYFILE_DISABLE=1 cp -RL node_modules/rapid-cortex-security "$(ARTIFACTS_DIR)/node_modules/rapid-cortex-security"
+	COPYFILE_DISABLE=1 cp -RL node_modules/zod "$(ARTIFACTS_DIR)/node_modules/zod"
+	COPYFILE_DISABLE=1 cp -RL node_modules/@noble/hashes "$(ARTIFACTS_DIR)/node_modules/@noble/hashes"
+	COPYFILE_DISABLE=1 cp -RL node_modules/jose "$(ARTIFACTS_DIR)/node_modules/jose"
 
 .DEFAULT:
 	mkdir -p "$(ARTIFACTS_DIR)"
