@@ -42,6 +42,8 @@ export interface VendorEndpoints {
   health: string;
 }
 
+// G07 — per-vendor endpoint maps.  7 vendors served by GenericRest; Southern Software and
+// CentralSquare have dedicated adapters but keep entries here as reference documentation.
 const ENDPOINTS: Record<string, VendorEndpoints> = {
   SOUTHERN_SOFTWARE: {
     incidents: "v1/incidents",
@@ -109,7 +111,156 @@ const ENDPOINTS: Record<string, VendorEndpoints> = {
     avl: "api/avl",
     health: "api/health",
   },
+  LOGIS: {
+    incidents: "api/v1/incidents",
+    incidentById: "api/v1/incidents/{id}",
+    createIncident: "api/v1/incidents",
+    updateIncident: "api/v1/incidents/{id}",
+    closeIncident: "api/v1/incidents/{id}/close",
+    confirmDispatch: "api/v1/incidents/{id}/acknowledge",
+    units: "api/v1/units",
+    avl: "api/v1/avl",
+    health: "api/v1/health",
+  },
+  TRITECH: {
+    incidents: "cad/incidents",
+    incidentById: "cad/incidents/{id}",
+    createIncident: "cad/incidents",
+    updateIncident: "cad/incidents/{id}",
+    closeIncident: "cad/incidents/{id}/close",
+    confirmDispatch: "cad/incidents/{id}/crossagency",
+    units: "cad/units",
+    avl: "cad/avl",
+    health: "cad/health",
+  },
 };
+
+// G07 — per-vendor field name maps for EIDO conversion fidelity.
+// When a vendor returns known field names, we use them directly instead of
+// guessing through the generic firstString() fallback chain.
+interface VendorFieldMap {
+  /** Native incident ID field */
+  incidentId: string[];
+  callType: string[];
+  priority: string[];
+  address: string[];
+  city: string[];
+  state: string[];
+  county: string[];
+  latitude: string[];
+  longitude: string[];
+  receivedAt: string[];
+  unitId: string[];
+  unitStatus: string[];
+  avlLat: string[];
+  avlLon: string[];
+  avlHeading: string[];
+  avlSpeed: string[];
+  avlTimestamp: string[];
+}
+
+const VENDOR_FIELDS: Record<string, VendorFieldMap> = {
+  MOTOROLA: {
+    incidentId: ["incidentId", "cfsId", "callId"],
+    callType: ["callType", "natureCode", "cfsType"],
+    priority: ["priority", "priorityCode", "cfsP"],
+    address: ["address", "locationAddress", "streetAddress"],
+    city: ["city", "locationCity"],
+    state: ["state", "locationState"],
+    county: ["county", "countyName"],
+    latitude: ["latitude", "gisLat"],
+    longitude: ["longitude", "gisLon"],
+    receivedAt: ["receivedAt", "dateTimeCallReceived", "callReceivedTime"],
+    unitId: ["unitId", "resourceId"],
+    unitStatus: ["status", "resourceStatus", "apcoStatus"],
+    avlLat: ["latitude", "lat"],
+    avlLon: ["longitude", "lon"],
+    avlHeading: ["heading", "direction"],
+    avlSpeed: ["speedMph", "speed"],
+    avlTimestamp: ["timestamp", "avlDateTime", "positionTime"],
+  },
+  TYLER: {
+    incidentId: ["callNumber", "cfsId", "id"],
+    callType: ["callType", "problemType", "callTypeCode"],
+    priority: ["priority", "callPriority"],
+    address: ["address", "locationText", "fullAddress"],
+    city: ["city", "locationCity"],
+    state: ["state"],
+    county: ["county"],
+    latitude: ["latitude", "yCoord"],
+    longitude: ["longitude", "xCoord"],
+    receivedAt: ["receivedAt", "callDateTime", "dateCreated"],
+    unitId: ["unitId", "unit"],
+    unitStatus: ["status", "unitStatus"],
+    avlLat: ["lat", "latitude", "yCoord"],
+    avlLon: ["lon", "longitude", "xCoord"],
+    avlHeading: ["heading"],
+    avlSpeed: ["speed", "speedMph"],
+    avlTimestamp: ["timestamp", "posTime"],
+  },
+  HEXAGON: {
+    incidentId: ["incidentId", "eventId", "callForServiceId"],
+    callType: ["callType", "eventType", "callTypeCode"],
+    priority: ["priority", "eventPriority"],
+    address: ["address", "locationAddress", "FullAddress"],
+    city: ["city"],
+    state: ["state"],
+    county: ["county"],
+    latitude: ["latitude", "lat"],
+    longitude: ["longitude", "lon"],
+    receivedAt: ["receivedAt", "eventDateTime", "createDateTime"],
+    unitId: ["unitId", "resourceId"],
+    unitStatus: ["status", "resourceStatus"],
+    avlLat: ["lat", "latitude"],
+    avlLon: ["lon", "longitude"],
+    avlHeading: ["heading", "direction"],
+    avlSpeed: ["speed", "speedMph"],
+    avlTimestamp: ["timestamp", "positionDateTime"],
+  },
+  SPILLMAN: {
+    incidentId: ["incidentId", "callId", "id"],
+    callType: ["callType", "natureOfCall"],
+    priority: ["priority", "callPriority"],
+    address: ["address", "streetAddress"],
+    city: ["city"],
+    state: ["state"],
+    county: ["county"],
+    latitude: ["latitude", "lat"],
+    longitude: ["longitude", "lon"],
+    receivedAt: ["receivedAt", "callDateTime"],
+    unitId: ["unitId", "unit"],
+    unitStatus: ["status"],
+    avlLat: ["lat", "latitude"],
+    avlLon: ["lon", "longitude"],
+    avlHeading: ["heading"],
+    avlSpeed: ["speed"],
+    avlTimestamp: ["timestamp"],
+  },
+  // Generic fallback — used when no vendor-specific map is defined
+  _DEFAULT: {
+    incidentId: ["incidentId", "incidentNumber", "id", "callId"],
+    callType: ["callType", "callTypeCode", "CallType"],
+    priority: ["priority", "priorityCode"],
+    address: ["address", "locationAddress", "FullAddress"],
+    city: ["city", "locationCity", "City"],
+    state: ["state", "locationState"],
+    county: ["county"],
+    latitude: ["latitude", "gisLatitude", "lat"],
+    longitude: ["longitude", "gisLongitude", "lon", "lng"],
+    receivedAt: ["receivedAt", "createDateTime"],
+    unitId: ["unitId", "id"],
+    unitStatus: ["status", "currentStatus"],
+    avlLat: ["latitude", "lat"],
+    avlLon: ["longitude", "lon", "lng"],
+    avlHeading: ["heading"],
+    avlSpeed: ["speedMph", "speed"],
+    avlTimestamp: ["timestamp", "avlDateTime"],
+  },
+};
+
+function fieldsFor(vendor: string): VendorFieldMap {
+  return VENDOR_FIELDS[vendor] ?? VENDOR_FIELDS["_DEFAULT"]!;
+}
 
 function endpointsFor(vendor: CADVendor): VendorEndpoints {
   return ENDPOINTS[vendor] ?? {
@@ -374,16 +525,17 @@ export class GenericRestCadAdapter implements ICadAdapter {
     if (!this.slot.enabled || !this.client?.ready) return [];
     const data = await this.requireClient().request<unknown>("GET", this.paths().avl);
     const rows = Array.isArray(data) ? data : [];
+    const f = fieldsFor(this.slot.vendor);
     return rows.map((row) => {
       const rec = asRecord(row);
       return {
-        unitId: firstString(rec, ["unitId", "id"]),
+        unitId: firstString(rec, f.unitId),
         agencyId: this.agencyId,
-        latitude: Number(rec.latitude ?? rec.lat ?? 0),
-        longitude: Number(rec.longitude ?? rec.lon ?? rec.lng ?? 0),
-        heading: Number(rec.heading ?? 0),
-        speedMph: Number(rec.speedMph ?? rec.speed ?? 0),
-        timestamp: firstString(rec, ["timestamp", "avlDateTime"]) || new Date().toISOString(),
+        latitude: Number(firstString(rec, f.avlLat)) || 0,
+        longitude: Number(firstString(rec, f.avlLon)) || 0,
+        heading: Number(firstString(rec, f.avlHeading)) || 0,
+        speedMph: Number(firstString(rec, f.avlSpeed)) || 0,
+        timestamp: firstString(rec, f.avlTimestamp) || new Date().toISOString(),
       };
     });
   }
@@ -443,7 +595,9 @@ export class GenericRestCadAdapter implements ICadAdapter {
   }
 
   private toEido(raw: Record<string, unknown>): EidoEnvelope {
-    const nativeId = firstString(raw, ["incidentId", "incidentNumber", "id", "callId"]) || crypto.randomUUID();
+    // G07 — use per-vendor field maps for accurate field extraction.
+    const f = fieldsFor(this.slot.vendor);
+    const nativeId = firstString(raw, f.incidentId) || crypto.randomUUID();
     return EidoBuilder.fromCADIncident(
       {
         nativeId,
@@ -451,14 +605,15 @@ export class GenericRestCadAdapter implements ICadAdapter {
         adapterType: this.slot.vendor,
         rawData: {
           ...raw,
-          callType: firstString(raw, ["callType", "callTypeCode", "CallType"]) || "OT-UNKNOWN",
-          city: firstString(raw, ["city", "locationCity", "City"]) || "Unknown",
-          state: firstString(raw, ["state", "locationState"]) || "SC",
-          address: firstString(raw, ["address", "locationAddress", "FullAddress"]) || "Unknown",
-          latitude: Number(raw.latitude ?? raw.gisLatitude ?? raw.lat ?? 0) || undefined,
-          longitude: Number(raw.longitude ?? raw.gisLongitude ?? raw.lon ?? raw.lng ?? 0) || undefined,
-          priority: firstString(raw, ["priority", "priorityCode"]) || "3",
-          receivedAt: firstString(raw, ["receivedAt", "createDateTime"]) || new Date().toISOString(),
+          callType: firstString(raw, f.callType) || "OT-UNKNOWN",
+          city: firstString(raw, f.city) || "Unknown",
+          state: firstString(raw, f.state) || "SC",
+          address: firstString(raw, f.address) || "Unknown",
+          county: firstString(raw, f.county) || undefined,
+          latitude: Number(firstString(raw, f.latitude)) || undefined,
+          longitude: Number(firstString(raw, f.longitude)) || undefined,
+          priority: firstString(raw, f.priority) || "3",
+          receivedAt: firstString(raw, f.receivedAt) || new Date().toISOString(),
           agencyName: this.agencyName,
         },
         fetchedAt: new Date().toISOString(),

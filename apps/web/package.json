@@ -65,5 +65,9 @@
     "tailwindcss": "^4",
     "typescript": "^5.7.2",
     "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "sharp": ">=0.34.2",
+    "vite": ">=6.3.4"
   }
 }

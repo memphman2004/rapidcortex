@@ -505,6 +505,8 @@ export type AuditResourceType =
   | "volunteer"
   | "drill"
   | "visitor"
+  // Location / AVL
+  | "device"
   | "unknown";
 
 /**

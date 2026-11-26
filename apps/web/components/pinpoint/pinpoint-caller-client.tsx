@@ -70,8 +70,10 @@ export function PinpointCallerClient({ token }: { token: string }) {
         body: JSON.stringify(body),
       });
       if (res.status === 410) {
+        // Server ended the session (caller stop, expiry, operator revoke, or incident closed).
         clearWatch();
         setSharing(false);
+        setSessionEnded(true);
         throw new Error("Location sharing ended — this link was revoked or expired.");
       }
       if (!res.ok) {
@@ -210,11 +212,12 @@ export function PinpointCallerClient({ token }: { token: string }) {
         <p className="text-[10px] font-semibold uppercase tracking-widest text-sky-400">NexiQ Pinpoint</p>
         <h1 className="mt-1 text-lg font-semibold text-white">Share your location</h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-400">
-          Emergency responders asked for your phone&apos;s GPS to find you faster. Sharing is optional and only while
-          this page stays open.
+          Emergency responders asked for your phone&apos;s GPS to find you faster. Sharing is optional. Your phone will
+          ask for permission when you tap Share my location.
         </p>
         <p className="mt-2 text-xs text-slate-500">
-          Your location is only shared with emergency responders for this incident.
+          Your location goes only to emergency responders for this incident. Sharing stops when you tap stop, close
+          this page, or the incident closes.
         </p>
         {err ? (
           <p className="mt-3 text-sm text-amber-200" role="alert">
@@ -222,8 +225,16 @@ export function PinpointCallerClient({ token }: { token: string }) {
           </p>
         ) : null}
         {sharing ? (
-          <div className="mt-4 rounded-lg border border-emerald-800/60 bg-emerald-950/40 px-3 py-2 text-sm text-emerald-200">
-            Sharing location… {updateCount > 0 ? `${updateCount} update${updateCount === 1 ? "" : "s"} accepted` : ""}
+          <div
+            className="mt-4 rounded-lg border border-emerald-800/60 bg-emerald-950/40 px-3 py-2 text-sm text-emerald-200"
+            role="status"
+          >
+            <p className="font-semibold">Your location is being shared with 911 — tap to stop.</p>
+            {updateCount > 0 ? (
+              <p className="mt-0.5 text-xs text-emerald-300/80">
+                {updateCount} update{updateCount === 1 ? "" : "s"} sent
+              </p>
+            ) : null}
           </div>
         ) : null}
         <div className="mt-6 flex flex-col gap-2 sm:flex-row">
@@ -248,7 +259,7 @@ export function PinpointCallerClient({ token }: { token: string }) {
               disabled={revokePending}
               className="w-full rounded-lg border border-slate-600 bg-slate-900 py-3 text-sm font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50"
             >
-              {revokePending ? "Stopping…" : "Stop sharing"}
+              {revokePending ? "Stopping…" : "Tap to stop sharing"}
             </button>
           )}
           {serverRevokeFailed ? (

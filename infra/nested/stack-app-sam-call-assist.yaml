@@ -168,6 +168,15 @@ Conditions:
     - !Not [!Equals [!Ref NovaSonicGatewayImageUri, ""]]
     - !Not [!Equals [!Ref NovaSonicGatewayVpcId, ""]]
     - !Not [!Equals [!Ref NovaSonicGatewaySubnetIds, ""]]
+  # G05 — gate env var when URL is absent so Lambda falls through to inline Bedrock path.
+  # Activation checklist (must all be true before setting NovaSonicGatewayUrl in prod):
+  #   1. ECS Fargate cluster + task definition deployed (NovaSonicGatewayImageUri set).
+  #   2. VPC + private subnets created for NovaSonic (NovaSonicGatewayVpcId + SubnetIds set).
+  #   3. Security group allows bidirectional streaming between Lambda VPC and Gateway.
+  #   4. Nova Sonic Gateway health endpoint returns 200 from the Lambda execution environment.
+  #   5. NOVA_SONIC_BEDROCK_MOCK=false confirmed with live E2E test on the dedicated DID.
+  #   6. Rollback plan: set NovaSonicGatewayUrl="" to revert to inline Bedrock path.
+  HasNovaSonicGatewayUrl: !Not [!Equals [!Ref NovaSonicGatewayUrl, ""]]
 
 Globals:
   Function:
@@ -737,7 +746,9 @@ Resources:
       MemorySize: 512
       Environment:
         Variables:
-          NOVA_SONIC_GATEWAY_URL: !Ref NovaSonicGatewayUrl
+          # G05 — omit env var when no gateway URL is configured; Lambda falls through
+          # to inline Bedrock path. Set NovaSonicGatewayUrl after activation checklist.
+          NOVA_SONIC_GATEWAY_URL: !If [HasNovaSonicGatewayUrl, !Ref NovaSonicGatewayUrl, ""]
           # Inline mock until live BidirectionalStream E2E is verified on DID
           NOVA_SONIC_BEDROCK_MOCK: !Ref NovaSonicBedrockMock
       Policies:
@@ -754,7 +765,8 @@ Resources:
       MemorySize: 1024
       Environment:
         Variables:
-          NOVA_SONIC_GATEWAY_URL: !Ref NovaSonicGatewayUrl
+          # G05 — same gate as NovaSessionStartFunction above
+          NOVA_SONIC_GATEWAY_URL: !If [HasNovaSonicGatewayUrl, !Ref NovaSonicGatewayUrl, ""]
           NOVA_SONIC_BEDROCK_MOCK: !Ref NovaSonicBedrockMock
       Policies:
         - !Ref AppManagedPolicyCallAssistDynamo

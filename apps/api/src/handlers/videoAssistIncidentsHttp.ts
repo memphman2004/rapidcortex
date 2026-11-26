@@ -35,6 +35,8 @@ function mapErr(e: unknown) {
   if (msg === "SESSION_CANCELED" || msg === "SESSION_ENDED")
     return jsonStatus({ error: "session_closed" }, 409);
   if (msg === "FORBIDDEN_SIGNAL") return forbidden("Invalid signal for this channel");
+  // Caller has not (yet) consented for this session — dispatcher cannot start or answer media.
+  if (msg === "CONSENT_REQUIRED") return jsonStatus({ error: "consent_required" }, 409);
   if (msg === "TENANT_MISMATCH") return forbidden("Tenant mismatch");
   if (msg === "MISSING_PUBLIC_BASE_URL" || msg === "MISSING_PUBLIC_URL") {
     return badRequest(

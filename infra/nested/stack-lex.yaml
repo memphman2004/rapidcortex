@@ -16,6 +16,28 @@ Parameters:
     Type: String
     Default: ""
     Description: Existing Call Assist DynamoDB table. Empty = rapid-cortex-call-assist-${stage}.
+  # G04 — SourceBotVersion: DRAFT creates a new numbered version on every CloudFormation update,
+  # leading to version proliferation and making it impossible to track which content is live.
+  # After first deploy: check the BotVersion output, capture the integer (e.g. "1"), and pass
+  # it here on subsequent deploys so the alias is pinned to a known stable version.
+  # Keeping DRAFT in staging is acceptable; prod/pilot MUST be pinned.
+  LexCallAssistSourceBotVersion:
+    Type: String
+    Default: DRAFT
+    Description: >-
+      Lex V2 BotVersion SourceBotVersion. Use DRAFT only during initial build.
+      For prod/pilot, capture the integer version from the first deploy output
+      (stack Output: LexCallAssistBotVersionNumber) and pass it here to prevent
+      new version creation on every CloudFormation update.
+  # G17 — dedicated Call Assist SMS DID. Default preserves the shared Pre-Arrival iQ number
+  # (+13198358230) until ADR-001 cutover is completed. Set to the dedicated DID before go-live.
+  CallAssistSmsOriginationNumber:
+    Type: String
+    Default: "+13198358230"
+    Description: >-
+      Pinpoint origination number for Call Assist outbound SMS.
+      ADR-001: shared with Pre-Arrival iQ (+13198358230) until dedicated DID is provisioned.
+      Register a dedicated 10DLC campaign, provision the number, and update this parameter.
 
 Conditions:
   HasCallAssistTableName: !Not [!Equals [!Ref CallAssistTableName, ""]]
@@ -39,9 +61,9 @@ Globals:
         ENABLE_CALL_ASSIST_GREETING_CONFIG: "true"
         ENABLE_CALL_ASSIST_SMS_CONFIRMATION: "true"
         ENABLE_CALL_ASSIST_SMS_CHANNEL: "true"
-        # Live value preserved until dedicated Call Assist SMS DID cutover (ADR-001).
-        # Must not remain Pre-Arrival iQ Pinpoint long-term.
-        CALL_ASSIST_SMS_ORIGINATION_NUMBER: "+13198358230"
+        # G17 — driven by CallAssistSmsOriginationNumber parameter (see G17 fix above).
+        # Set CallAssistSmsOriginationNumber to the dedicated DID before go-live (ADR-001).
+        CALL_ASSIST_SMS_ORIGINATION_NUMBER: !Ref CallAssistSmsOriginationNumber
         SMS_PROVIDER: "aws"
         CAD_WRITEBACK_ENABLED: "false"
         CALL_ASSIST_CONNECT_MOCK: "false"
@@ -3795,14 +3817,18 @@ Resources:
     Type: AWS::Lex::BotVersion
     Properties:
       BotId: !Ref RCCallAssistBot
-      Description: !Sub "Call Assist numbered version for live-${DeploymentStage} alias"
+      # G04 — SourceBotVersion driven by LexCallAssistSourceBotVersion parameter.
+      # DRAFT (default) is acceptable for staging. For prod/pilot: after first deploy
+      # read the BotVersion attribute (output LexCallAssistBotVersionNumber) and pass
+      # that integer on the next deploy so CloudFormation stops creating new versions.
+      Description: !Sub "Call Assist version ${LexCallAssistSourceBotVersion} for live-${DeploymentStage} alias"
       BotVersionLocaleSpecification:
         - LocaleId: en_US
           BotVersionLocaleDetails:
-            SourceBotVersion: DRAFT
+            SourceBotVersion: !Ref LexCallAssistSourceBotVersion
         - LocaleId: es_US
           BotVersionLocaleDetails:
-            SourceBotVersion: DRAFT
+            SourceBotVersion: !Ref LexCallAssistSourceBotVersion
 
   RCCallAssistBotAlias:
     Type: AWS::Lex::BotAlias
@@ -3854,6 +3880,13 @@ Outputs:
   BotId:
     Description: Lex V2 bot ID
     Value: !Ref RCCallAssistBot
+  # G04 — capture this integer after first deploy; pass as LexCallAssistSourceBotVersion
+  # on subsequent deploys to pin the alias and stop DRAFT version proliferation.
+  LexCallAssistBotVersionNumber:
+    Description: >-
+      Numbered version created from SourceBotVersion. After first deploy, copy this value
+      and pass it as LexCallAssistSourceBotVersion on the next deploy to pin production.
+    Value: !GetAtt RCCallAssistBotVersion.BotVersion
   BotAliasId:
     Description: Lex V2 bot alias ID
     Value: !GetAtt RCCallAssistBotAlias.BotAliasId

@@ -701,8 +701,18 @@ fi
 if [[ -n "${ANTHROPIC_API_KEY_SECRET_ARN:-}" ]]; then
   PARAMS="${PARAMS} AnthropicApiKeySecretArn=${ANTHROPIC_API_KEY_SECRET_ARN}"
 fi
+if [[ -z "${GUEST_ASSIST_SESSION_SECRET:-}" && -n "${GUEST_ASSIST_SESSION_SECRET_ARN:-}" ]]; then
+  # nested/deploy.sh ROOT is infra/; repo scripts live one level up.
+  _ga_helper="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/scripts/lib/resolve-guest-assist-secret.sh"
+  # shellcheck source=scripts/lib/resolve-guest-assist-secret.sh
+  source "${_ga_helper}" || true
+  unset _ga_helper
+fi
 if [[ -n "${GUEST_ASSIST_SESSION_SECRET:-}" ]]; then
   PARAMS="${PARAMS} GuestAssistSessionSecret=${GUEST_ASSIST_SESSION_SECRET}"
+fi
+if [[ -n "${GUEST_ASSIST_SESSION_SECRET_ARN:-}" ]]; then
+  PARAMS="${PARAMS} GuestAssistSessionSecretArn=${GUEST_ASSIST_SESSION_SECRET_ARN}"
 fi
 if [[ -n "${RAPID_IQ_HUNTER_API_KEY_SECRET_ARN:-}" ]]; then
   PARAMS="${PARAMS} RapidIqHunterApiKeySecretArn=${RAPID_IQ_HUNTER_API_KEY_SECRET_ARN}"

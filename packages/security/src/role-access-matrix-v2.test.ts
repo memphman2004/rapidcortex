@@ -61,6 +61,16 @@ describe("Role Access Matrix v2.0 (PDF)", () => {
     expect(defaultPermissionForRole("agencyadmin", "command.war_room_join")).toBe(true);
   });
 
+  it("agencyadmin and agencyit can toggle feature add-ons and view usage, but not manage billing or revenue", () => {
+    for (const role of ["agencyadmin", "agencyit"] as const) {
+      expect(defaultPermissionForRole(role, "billing.addons")).toBe(true);
+      expect(defaultPermissionForRole(role, "billing.usage_view")).toBe(true);
+      expect(defaultPermissionForRole(role, "billing.manage")).toBe(false);
+      expect(defaultPermissionForRole(role, "billing.revenue_view")).toBe(false);
+      expect(defaultPermissionForRole(role, "billing.export")).toBe(false);
+    }
+  });
+
   it("dispatcher has transcripts and war-room join but not supervisor-only workspace", () => {
     expect(defaultPermissionForRole("dispatcher", "transcripts.view")).toBe(true);
     expect(defaultPermissionForRole("dispatcher", "command.war_room_join")).toBe(true);

@@ -11,6 +11,14 @@ export interface GeocodeOptions {
   biasLng?: number;
   filterCountries?: string[];
   maxResults?: number;
+  /**
+   * G11 — Set to `true` when the geocoded result will be persisted to DynamoDB
+   * (e.g. incident address fields). Routes the request to the HERE/Storage place
+   * index (`rc-places-storage-{stage}`) which permits result storage per the HERE
+   * data license. Leave `false` (default) for real-time display / autocomplete
+   * which must use the Esri/SingleUse index only.
+   */
+  store?: boolean;
 }
 
 function placeToResult(
@@ -50,11 +58,16 @@ export async function geocodeAddress(
 ): Promise<AlsGeocodeResult[]> {
   const trimmed = address.trim();
   if (!trimmed) return [];
-  if (!env.alsPlaceIndexName) return [];
+  // G11 — use the HERE/Storage index when results will be persisted; Esri/SingleUse
+  // when the result is display-only. Both fall back gracefully when env var is unset.
+  const indexName = options.store
+    ? env.alsStoragePlaceIndexName
+    : env.alsPlaceIndexName;
+  if (!indexName) return [];
   try {
     const resp = await getLocationClient().send(
       new SearchPlaceIndexForTextCommand({
-        IndexName: env.alsPlaceIndexName,
+        IndexName: indexName,
         Text: trimmed,
         BiasPosition:
           options.biasLat != null && options.biasLng != null

@@ -1,6 +1,10 @@
 /**
  * Optional server-side ALS forward geocode for incident create/update.
  * Fail-open: returns null on any error so create/update can continue.
+ *
+ * G11 — passes `store: true` so the HERE/Storage place index is used here.
+ * The geocoded lat/lng is persisted to the incidents DynamoDB table, which
+ * violates Esri's SingleUse license. HERE's Storage license permits it.
  */
 
 import { geocodeAddress } from "../../location/geocoding.js";
@@ -17,7 +21,9 @@ export async function forwardGeocodeAddress(
   const trimmed = address.trim();
   if (!trimmed) return null;
   try {
-    const results = await geocodeAddress(trimmed, { maxResults: 1 });
+    // G11 — store:true routes to the HERE/Storage place index; results are
+    // persisted in the incidents table so Esri/SingleUse must not be used here.
+    const results = await geocodeAddress(trimmed, { maxResults: 1, store: true });
     const first = results[0];
     if (!first) return null;
     if (!Number.isFinite(first.latitude) || !Number.isFinite(first.longitude)) return null;

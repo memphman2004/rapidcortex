@@ -80,7 +80,8 @@ export NEXT_PUBLIC_ENABLE_VERTICAL_ALERTS="${NEXT_PUBLIC_ENABLE_VERTICAL_ALERTS:
 export NEXT_PUBLIC_ENABLE_ENS_TEST_PROGRAM="${NEXT_PUBLIC_ENABLE_ENS_TEST_PROGRAM:-1}"
 export NEXT_PUBLIC_ENABLE_FOURWINDS="${NEXT_PUBLIC_ENABLE_FOURWINDS:-1}"
 # Guest Assist staff WebSocket HMAC — must match AppSamRealtime2Stack GuestAssistSessionSecret
-# export GUEST_ASSIST_SESSION_SECRET=
+# export GUEST_ASSIST_SESSION_SECRET_ARN=arn:aws:secretsmanager:us-east-1:ACCOUNT:secret:rapid-cortex/staging/guest-assist/session-secret-XXXX
+# source scripts/lib/resolve-guest-assist-secret.sh
 
 # Amazon Location Service (MapLibre tiles)
 # shellcheck source=scripts/lib/resolve-als-map-env.sh

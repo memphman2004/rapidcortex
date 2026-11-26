@@ -21,11 +21,56 @@ import { classifyLocationConfidence } from "../lib/location-confidence.js";
 import { buildSmsFactoryEnvForAgency } from "../lib/smsFactoryEnv.js";
 import { AuditRepository } from "../repositories/auditRepository.js";
 import { PinpointLinkRepository, type PinpointLinkDdbItem } from "../repositories/pinpointLinkRepository.js";
+import { IncidentRepository } from "../repositories/incidentRepository.js";
 import { resolveIncidentRead } from "../lib/incidentReadAccess.js";
 import { sendIncidentMediaLinkSms } from "./sms/smsProviderFactory.js";
 
 const linkRepo = new PinpointLinkRepository();
 const auditRepo = new AuditRepository();
+const incidentRepo = new IncidentRepository();
+
+/** Incident states after which a caller's live location must stop being accepted. */
+const CLOSED_INCIDENT_STATUSES: ReadonlySet<string> = new Set(["completed", "archived"]);
+
+/**
+ * Live location stops the moment the incident closes. Incident closure has several writers (dispatcher,
+ * CAD ingest, demo runner), so this is enforced at the point of use: every accepted GPS update checks
+ * the incident, and a closed incident revokes the caller's link and rejects the update.
+ *
+ * An incident that cannot be found (e.g. a QR intake session created before its incident record) is
+ * not treated as closed — link expiry and caller revoke still bound those sessions.
+ */
+async function revokeLinkIfIncidentClosed(row: PinpointLinkDdbItem): Promise<void> {
+  const incident = await incidentRepo.get(row.incidentId);
+  if (!incident || incident.agencyId !== row.agencyId) return;
+  if (!CLOSED_INCIDENT_STATUSES.has(incident.status)) return;
+
+  const now = new Date().toISOString();
+  const outcome = await linkRepo.revokeIfActive(row.linkId, {
+    revokedAt: now,
+    updatedAt: now,
+    revokedReason: "incident_closed",
+    revokedBy: "system:incident-closed",
+  });
+  if (outcome === "revoked") {
+    try {
+      await auditRepo.create({
+        eventId: makeId("aud"),
+        agencyId: row.agencyId,
+        incidentId: row.incidentId,
+        actorId: "system:incident-closed",
+        type: AUDIT_EVENT_TYPES.PINPOINT_LINK_REVOKED,
+        details: { linkId: row.linkId, reason: "incident_closed", outcome, actorRole: "system" },
+        createdAt: now,
+        resourceType: "incident",
+        resourceId: row.linkId,
+      });
+    } catch {
+      /* non-fatal */
+    }
+  }
+  throw new Error("SESSION_REVOKED");
+}
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
@@ -426,6 +471,8 @@ export class PinpointService {
       }
       throw new Error("SESSION_EXPIRED");
     }
+    // A link for a closed incident must not offer sharing at all.
+    await revokeLinkIfIncidentClosed(row);
     return toPublicSession(row);
   }
 
@@ -442,6 +489,7 @@ export class PinpointService {
     if (Date.parse(row.expiresAt) < nowMs) {
       throw new Error("SESSION_EXPIRED");
     }
+    await revokeLinkIfIncidentClosed(row);
 
     // Browser/QR sessions record consent at create; GPS must never be accepted without it.
     // SMS sessions record consent on the first accepted share (tapping Allow + posting GPS).

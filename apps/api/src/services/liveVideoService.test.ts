@@ -309,6 +309,63 @@ describe("LiveVideoService", () => {
     expect(markActiveMock).toHaveBeenCalledTimes(1);
   });
 
+  const pendingSession = () => ({
+    sessionId: "lvs-1",
+    incidentId: "inc-1",
+    agencyId: "agency-a",
+    requestedBy: "u-1",
+    callerPhone: "+15555550100",
+    callerTokenHash: "x".repeat(64),
+    dispatcherJoinAllowed: true,
+    status: "pending" as const,
+    createdAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    callerIceCandidates: [],
+    dispatcherIceCandidates: [],
+  });
+
+  it("does not store a caller offer/ICE candidate on join before consent", async () => {
+    updateHeartbeatMock.mockClear();
+    markActiveMock.mockClear();
+    getByCallerTokenHashMock.mockResolvedValue(pendingSession());
+    updateHeartbeatMock.mockResolvedValue(pendingSession());
+    getBySessionIdMock.mockResolvedValue(pendingSession());
+    const svc = new LiveVideoService();
+    await svc.joinLiveSession("caller-token", { offerSdp: "v=0 offer-without-consent", iceCandidate: "{}" });
+    expect(updateHeartbeatMock).toHaveBeenCalledWith(
+      expect.objectContaining({ offerSdp: undefined, iceCandidate: undefined }),
+    );
+    expect(markActiveMock).not.toHaveBeenCalled();
+  });
+
+  it("does not store a caller offer/ICE candidate from a heartbeat while consent is pending", async () => {
+    updateHeartbeatMock.mockClear();
+    getByCallerTokenHashMock.mockResolvedValue(pendingSession());
+    updateHeartbeatMock.mockResolvedValue(pendingSession());
+    const svc = new LiveVideoService();
+    await svc.liveHeartbeatFromCaller("caller-token", {
+      role: "caller",
+      offerSdp: "v=0 offer-without-consent",
+      iceCandidate: "{}",
+    } as never);
+    expect(updateHeartbeatMock).toHaveBeenCalledWith(
+      expect.objectContaining({ offerSdp: undefined, iceCandidate: undefined }),
+    );
+  });
+
+  it("stores the caller offer when consent arrives in the same join request", async () => {
+    updateHeartbeatMock.mockClear();
+    getByCallerTokenHashMock.mockResolvedValue(pendingSession());
+    updateHeartbeatMock.mockResolvedValue(pendingSession());
+    markActiveMock.mockResolvedValue({ ...pendingSession(), status: "active" });
+    getBySessionIdMock.mockResolvedValue({ ...pendingSession(), status: "active" });
+    const svc = new LiveVideoService();
+    await svc.joinLiveSession("caller-token", { consentAccepted: true, offerSdp: "v=0 offer-with-consent" });
+    expect(updateHeartbeatMock).toHaveBeenCalledWith(
+      expect.objectContaining({ offerSdp: "v=0 offer-with-consent" }),
+    );
+  });
+
   it("getRecordedPlayback returns HLS info and records audit", async () => {
     getIncidentMock.mockResolvedValue({ incidentId: "inc-1", agencyId: "agency-a" });
     getByIncidentIdMock.mockResolvedValue({

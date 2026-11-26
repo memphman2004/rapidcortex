@@ -204,9 +204,10 @@ Parameters:
       stacks do not fail on a removed CloudFormation parameter. Leave empty.
   HttpApiCorsAllowedOrigins:
     Type: String
-    Default: "*"
+    # SEC-CORS-001: safe fallback; override via HTTP_API_CORS_ORIGINS / parent stack parameter.
+    Default: "https://app.rapidcortex.us,https://www.rapidcortex.us,https://rapidcortex.us,https://report.rapidcortex.us"
     Description: >-
-      Comma-separated browser origins for the HttpApi CORS AllowOrigins list. Use * for local/dev.
+      Comma-separated browser origins for the HttpApi CORS AllowOrigins list.
       For staging/production set explicitly, e.g. https://www.rapidcortex.us,https://www.example.org
   GoogleCloudProjectId:
     Type: String
@@ -797,6 +798,9 @@ Conditions:
       - Fn::Equals:
           - !Ref DeploymentStage
           - pilot
+  # G02 — staging is the only test environment; every other stage is a production or pilot
+  # environment and must have MFA ON for CJIS/SOC 2 compliance.
+  IsTestStage: !Equals [!Ref DeploymentStage, staging]
   HasIncidentMediaTwilioSecretArn: !Not [!Equals [!Ref IncidentMediaTwilioSecretArn, ""]]
   CapIngestRouteEnabled: !Equals [!Ref CapIngestEnabled, "true"]
   HasVenueFacilitiesTable: !Not [!Equals [!Ref VenueFacilitiesTable, ""]]
@@ -1526,6 +1530,42 @@ Resources:
               - transcribe:DeleteTranscriptionJob
             Resource: !Sub arn:${AWS::Partition}:transcribe:${AWS::Region}:${AWS::AccountId}:transcription-job/*
 
+  CognitoPreAuthFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+      BuildTarget: build-function
+    # Ignore Globals.Function.Environment — exceeds Lambda's 4KB limit; this trigger reads only MFA_ENFORCE_MODE.
+    IgnoreGlobals: "*"
+    Properties:
+      Description: >-
+        Cognito PreAuthentication: blocks PSAP/RC role sign-ins when TOTP is not enrolled (CJIS §5.6.2.1).
+        Set MFA_ENFORCE_MODE=warn during enrollment grace period; switch to block once all PSAP users have TOTP set up.
+      Handler: handler.handler
+      Runtime: nodejs22.x
+      CodeUri: ../cognito-pre-auth/
+      Timeout: 10
+      MemorySize: 256
+      Environment:
+        Variables:
+          # SEC-AUTH-001 remediation: "block" enforces TOTP requirement for PSAP roles.
+          # Switch to "warn" temporarily if bulk enrollment is needed without lockouts.
+          MFA_ENFORCE_MODE: "block"
+      Policies:
+        - Statement:
+            Effect: Allow
+            Action:
+              - cognito-idp:AdminGetUser
+            Resource: !Sub "arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*"
+
+  CognitoPreAuthInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref CognitoPreAuthFunction
+      Principal: cognito-idp.amazonaws.com
+      SourceArn: !GetAtt CognitoUserPool.Arn
+
   CognitoPostConfirmationFunction:
     Type: AWS::Serverless::Function
     Metadata:
@@ -1576,12 +1616,16 @@ Resources:
           RequireUppercase: true
           RequireNumbers: true
           RequireSymbols: true
-      # MFA temporarily OFF (ops request 2026-10-11). Re-enable ON + SOFTWARE_TOKEN_MFA
-      # + EMAIL_OTP before SOC 2 / CJIS evidence refresh. Live production uses
-      # DeploymentStage=dev (app.rapidcortex.us).
+      # G02 — MFA ON for all non-staging (production/pilot) stages; OFF only for
+      # staging (test accounts) per ops request 2026-10-11.
+      # Live production uses DeploymentStage=dev (app.rapidcortex.us).
       # EMAIL_OTP requires SES DEVELOPER email (not COGNITO_DEFAULT) when MFA is ON.
       # Phone-first account recovery so email can be used for MFA (Cognito rule).
-      MfaConfiguration: "OFF"
+      # To add EMAIL_OTP before SOC 2 / CJIS evidence refresh: add to EnabledMfas below.
+      MfaConfiguration: !If [IsTestStage, "OFF", "ON"]
+      # EnabledMfas is omitted on staging (MFA OFF); TOTP is the only method on prod/pilot.
+      # EMAIL_OTP can be added here when SES verification is confirmed end-to-end.
+      EnabledMfas: !If [IsTestStage, !Ref AWS::NoValue, [SOFTWARE_TOKEN_MFA]]
       EmailConfiguration:
         EmailSendingAccount: DEVELOPER
         SourceArn: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${CognitoSesIdentity}
@@ -1594,7 +1638,15 @@ Resources:
           - Name: verified_email
             Priority: 2
       LambdaConfig:
+        # SEC-AUTH-001 remediation: pre-auth blocks PSAP roles without TOTP enrolled.
+        PreAuthentication: !GetAtt CognitoPreAuthFunction.Arn
         PostConfirmation: !GetAtt CognitoPostConfirmationFunction.Arn
+      # SEC-INFRA-002 remediation: ENFORCED mode enables adaptive authentication,
+      # compromised-credential detection, and risk-based step-up challenges.
+      # This is a one-way upgrade — set once; Cognito Advanced Security cannot be disabled
+      # without replacing the pool (DeletionPolicy: Retain protects existing users).
+      UserPoolAddOns:
+        AdvancedSecurityMode: ENFORCED
 
   CognitoPostConfirmationInvokePermission:
     Type: AWS::Lambda::Permission
@@ -1635,15 +1687,16 @@ Resources:
       ExplicitAuthFlows:
         - ALLOW_USER_PASSWORD_AUTH
         - ALLOW_REFRESH_TOKEN_AUTH
-      # Idle sign-out revokes the refresh token. Access/id tokens die in 30 minutes
-      # so a copied bearer cannot outlive a dispatcher session. Refresh covers one shift.
+      # G18 — RefreshToken extended to 30 days (spec requirement for dispatcher shift
+      # continuity and mobile offline use). Access/id tokens remain 30 minutes so a
+      # copied bearer still dies at session end.
       AccessTokenValidity: 30
       IdTokenValidity: 30
-      RefreshTokenValidity: 12
+      RefreshTokenValidity: 30
       TokenValidityUnits:
         AccessToken: minutes
         IdToken: minutes
-        RefreshToken: hours
+        RefreshToken: days
       PreventUserExistenceErrors: ENABLED
       SupportedIdentityProviders:
         - COGNITO
@@ -1669,13 +1722,14 @@ Resources:
         - ALLOW_USER_SRP_AUTH
         - ALLOW_USER_PASSWORD_AUTH
         - ALLOW_REFRESH_TOKEN_AUTH
+      # G18 — RefreshToken 30 days (matches CognitoUserPoolClient — same spec requirement).
       AccessTokenValidity: 30
       IdTokenValidity: 30
-      RefreshTokenValidity: 12
+      RefreshTokenValidity: 30
       TokenValidityUnits:
         AccessToken: minutes
         IdToken: minutes
-        RefreshToken: hours
+        RefreshToken: days
       PreventUserExistenceErrors: ENABLED
       SupportedIdentityProviders:
         - COGNITO

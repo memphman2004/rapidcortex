@@ -116,7 +116,8 @@ Parameters:
     Default: ""
   HttpApiCorsAllowedOrigins:
     Type: String
-    Default: "*"
+    # SEC-CORS-001: safe fallback; override via parent stack / HTTP_API_CORS_ORIGINS.
+    Default: "https://app.rapidcortex.us,https://www.rapidcortex.us,https://rapidcortex.us,https://report.rapidcortex.us"
   GoogleCloudProjectId:
     Type: String
     Default: ""

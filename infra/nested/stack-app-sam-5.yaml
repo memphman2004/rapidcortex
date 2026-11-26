@@ -125,9 +125,10 @@ Parameters:
       stacks do not fail on a removed CloudFormation parameter. Leave empty.
   HttpApiCorsAllowedOrigins:
     Type: String
-    Default: "*"
+    # SEC-CORS-001: safe fallback; override via parent stack / HTTP_API_CORS_ORIGINS.
+    Default: "https://app.rapidcortex.us,https://www.rapidcortex.us,https://rapidcortex.us,https://report.rapidcortex.us"
     Description: >-
-      Comma-separated browser origins for the HttpApi CORS AllowOrigins list. Use * for local/dev.
+      Comma-separated browser origins for the HttpApi CORS AllowOrigins list.
       For staging/production set explicitly, e.g. https://www.rapidcortex.us,https://www.example.org
   GoogleCloudProjectId:
     Type: String

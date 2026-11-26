@@ -36,7 +36,11 @@ export const AUDIT_EVENT_TYPES = {
   POST_INCIDENT_REVIEW_FINALIZED: "post_incident_review.finalized",
   REPORT_GENERATED: "report.generated",
   TRANSCRIPT_APPEND: "transcript.segment_added",
+  /** CJIS-aware read access — list/get transcript for an incident. */
+  TRANSCRIPT_VIEWED: "transcript.viewed",
   TRANSCRIPT_EXPORT: "transcript.export",
+  /** CJIS-aware read access — GET incident detail. */
+  INCIDENT_VIEWED: "incident.viewed",
   ANALYSIS_CREATED: "analysis.created",
   ANALYSIS_FAILED: "analysis.failed",
   ANALYSIS_SKIPPED: "analysis.skipped",
@@ -358,6 +362,9 @@ export const AUDIT_EVENT_TYPES = {
   DISPATCHER_COACHING_NOTE_CREATED: "dispatcher.coaching_note.created",
   ADMIN_ANALYTICS_REFRESHED: "admin.analytics.refreshed",
   CALLER_CARD_VIEWED: "caller_card.viewed",
+  /** Alias retained for older consumers; prefer INCIDENT_VIEWED for new handlers. */
+  INCIDENT_READ: "incident.viewed",
+  TRANSCRIPT_READ: "transcript.viewed",
   PREMISE_NOTE_CREATED: "premise_note.created",
   PREMISE_NOTE_UPDATED: "premise_note.updated",
   /** Agency admin / IT admin / RC Admin requested a presigned desktop installer URL. */
@@ -576,6 +583,8 @@ export const AUDIT_EVENT_TYPES = {
   LOCATION_GEOFENCE_UPSERTED: "location.geofence.upserted",
   LOCATION_GEOFENCE_DELETED: "location.geofence.deleted",
   LOCATION_GEOFENCE_EVENT: "location.geofence.event",
+  /** G03 — CJIS audit: every responder position write is logged. */
+  LOCATION_DEVICE_POSITION_UPDATED: "location.device.position_updated",
 
   /** Supervisor opened Silent Monitor / presence on a dispatcher session. */
   SUPERVISOR_WATCHING: "supervisor.watching",

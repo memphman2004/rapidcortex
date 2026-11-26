@@ -1,0 +1,366 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >-
+  NexCort iQ — G03 AVL IoT Core ingestion: AvlDeviceStateTable, AvlIotTopicRule,
+  AvlPositionIngestFunction, stale-unit alarms. HTTP path in location stack unchanged.
+
+Parameters:
+  DeploymentStage:
+    Type: String
+    AllowedValues: [dev, staging, prod, pilot]
+
+  AppName:
+    Type: String
+    Default: rapid-cortex
+
+  # ── Shared resources passed from parent ─────────────────────────────────
+  AuditTable:
+    Type: String
+  AgenciesTable:
+    Type: String
+  AlsTrackerName:
+    Type: String
+    Description: >
+      ALS Tracker resource name from stack-app-sam-location outputs
+      (rc-tracker-{stage}). Passed so this stack has no dependency on
+      the location stack at CloudFormation level.
+    Default: ""
+
+  ManagedPolicyNamePrefix:
+    Type: String
+    Default: rapid-cortex
+
+  # Stale alarm threshold: minutes without a position update before the
+  # unit is considered potentially disconnected.
+  AvlStaleThresholdMinutes:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    MaxValue: 60
+
+Conditions:
+  HasAlsTrackerName: !Not [!Equals [!Ref AlsTrackerName, ""]]
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 15
+    MemorySize: 256
+    Environment:
+      Variables:
+        DEPLOYMENT_STAGE: !Ref DeploymentStage
+        AVL_DEVICE_STATE_TABLE: !Ref AvlDeviceStateTable
+        AUDIT_TABLE: !Ref AuditTable
+        AGENCIES_TABLE: !Ref AgenciesTable
+        # Passed through; empty string disables ALS writes (safe for unit tests).
+        ALS_TRACKER_NAME: !If [HasAlsTrackerName, !Ref AlsTrackerName, ""]
+
+Resources:
+  # ── DynamoDB: per-device connection / staleness state ────────────────────
+  # PK: AGENCY#{agencyId}  SK: DEVICE#{deviceId}
+  # GSI ByDeviceStatus: pk=deviceStatus, sk=lastPositionAt
+  #   → enables efficient stale-unit scan across all agencies.
+  AvlDeviceStateTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub "${AppName}-avl-device-state-${DeploymentStage}"
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+        - AttributeName: deviceStatus
+          AttributeType: S
+        - AttributeName: lastPositionAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        # Query: "which units (across all agencies) haven't reported in X minutes?"
+        - IndexName: ByDeviceStatus
+          KeySchema:
+            - AttributeName: deviceStatus
+              KeyType: HASH
+            - AttributeName: lastPositionAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      Tags:
+        - Key: Stage
+          Value: !Ref DeploymentStage
+        - Key: Component
+          Value: avl
+
+  # ── IAM Managed Policy for AVL Lambdas ──────────────────────────────────
+  AppManagedPolicyAvl:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "${ManagedPolicyNamePrefix}-avl-lambda-${DeploymentStage}"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AvlDeviceStateTable
+            Effect: Allow
+            Action:
+              - dynamodb:GetItem
+              - dynamodb:PutItem
+              - dynamodb:UpdateItem
+              - dynamodb:Query
+            Resource:
+              - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AppName}-avl-device-state-${DeploymentStage}"
+              - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AppName}-avl-device-state-${DeploymentStage}/index/*"
+          - Sid: AvlAuditAndAgencies
+            Effect: Allow
+            Action:
+              - dynamodb:GetItem
+              - dynamodb:PutItem
+              - dynamodb:UpdateItem
+            Resource:
+              - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AuditTable}"
+              - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AgenciesTable}"
+          - Sid: AvlTrackerWrite
+            Effect: Allow
+            Action:
+              - geo:BatchUpdateDevicePosition
+              - geo:GetDevicePosition
+            Resource:
+              - !Sub "arn:${AWS::Partition}:geo:${AWS::Region}:${AWS::AccountId}:tracker/rc-tracker-${DeploymentStage}"
+          - Sid: AvlCloudWatchMetrics
+            Effect: Allow
+            Action:
+              - cloudwatch:PutMetricData
+            Resource: "*"
+
+  # ── IoT Core: IAM role for Topic Rule → Lambda ────────────────────────────
+  AvlIotRuleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ManagedPolicyNamePrefix}-avl-iot-rule-${DeploymentStage}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: iot.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: AvlIotRuleLogsPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: AllowCloudWatchLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/iot/${AppName}-avl-errors-${DeploymentStage}:*"
+              - Sid: AllowLambdaInvoke
+                Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt AvlPositionIngestFunction.Arn
+
+  # ── CloudWatch Log Group: IoT Rule error actions ─────────────────────────
+  AvlIotRuleErrorLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/iot/${AppName}-avl-errors-${DeploymentStage}"
+      RetentionInDays: 30
+
+  # ── Lambda: shared position ingest (MQTT → ALS + AvlDeviceStateTable) ────
+  AvlPositionIngestFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+      BuildTarget: build-function
+    Properties:
+      FunctionName: !Sub "${AppName}-avl-position-ingest-${DeploymentStage}"
+      CodeUri: ../../apps/api/
+      Handler: dist/handlers/location/avl-ingest.handler
+      Timeout: 15
+      Policies:
+        - !Ref AppManagedPolicyAvl
+
+  # IoT Core needs explicit permission to invoke this Lambda.
+  AvlPositionIngestIotPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt AvlPositionIngestFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: iot.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+
+  # ── IoT Core: Topic Rule ─────────────────────────────────────────────────
+  # Topic pattern: nexcortiq/{agencyId}/avl/{deviceId}/position
+  #   topic(2) → agencyId
+  #   topic(4) → deviceId
+  # Payload: { "longitude": <float>, "latitude": <float> }
+  AvlIotTopicRule:
+    Type: AWS::IoT::TopicRule
+    Properties:
+      # IoT Rule names must match ^[a-zA-Z0-9_]+$ — no hyphens.
+      # nexcortiq prefix keeps it collision-free; stage suffix disambiguates environments.
+      RuleName: !Sub "nexcortiq_avl_position_${DeploymentStage}"
+      TopicRulePayload:
+        Description: !Sub "Route unit position updates to AVL ingest Lambda (${DeploymentStage})"
+        # SQL:  strip non-essential topic fields; extract agencyId + deviceId from topic path.
+        Sql: >-
+          SELECT
+            topic(2) AS agencyId,
+            topic(4) AS deviceId,
+            longitude,
+            latitude,
+            timestamp() AS sampleTimeEpochMs
+          FROM 'nexcortiq/+/avl/+/position'
+        AwsIotSqlVersion: "2016-03-23"
+        RuleDisabled: false
+        Actions:
+          - Lambda:
+              FunctionArn: !GetAtt AvlPositionIngestFunction.Arn
+        # Error action: write failures to CloudWatch Logs for alarm pickup.
+        ErrorAction:
+          CloudwatchLogs:
+            LogGroupName: !Sub "/aws/iot/${AppName}-avl-errors-${DeploymentStage}"
+            RoleArn: !GetAtt AvlIotRuleRole.Arn
+
+  # ── IoT Core: Device Publish Policy document ─────────────────────────────
+  # Attach this policy to device certificates (fleet provisioning) or to
+  # Cognito Identity Pool credentials when devices connect via WebSocket.
+  #
+  # Policy variables:
+  #   ${iot:ClientId}  — device's MQTT client ID (must equal alsScopedId value)
+  #   The policy constrains the topic so a device can only publish its own
+  #   position, not another device's.  Agency constraint is enforced at the
+  #   Lambda level (AvlPositionIngestFunction validates agency prefix).
+  AvlIotPublishPolicy:
+    Type: AWS::IoT::Policy
+    Properties:
+      PolicyName: !Sub "${AppName}-avl-device-publish-${DeploymentStage}"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowConnect
+            Effect: Allow
+            Action: iot:Connect
+            Resource: !Sub "arn:aws:iot:${AWS::Region}:${AWS::AccountId}:client/${!iot:ClientId}"
+          - Sid: AllowPositionPublish
+            Effect: Allow
+            Action: iot:Publish
+            # Device may only publish to its own deviceId slot.
+            Resource: !Sub "arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/nexcortiq/+/avl/${!iot:ClientId}/position"
+
+  # ── CloudWatch Alarms ─────────────────────────────────────────────────────
+  # IoT Rule invocation errors (Lambda invoke failures, malformed payloads).
+  AlarmAvlIotRuleErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AppName}-avl-iot-rule-errors-${DeploymentStage}"
+      AlarmDescription: >
+        IoT AVL topic rule invocation failures — may indicate Lambda timeout,
+        malformed MQTT payloads, or missing Lambda permission (G03).
+      Namespace: AWS/IoT
+      MetricName: RuleMessageThrottled
+      Dimensions:
+        - Name: RuleName
+          Value: !Sub "nexcortiq_avl_position_${DeploymentStage}"
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  # Anomaly alarm: unusually high position update rate (potential rogue client).
+  AlarmAvlHighUpdateRate:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AppName}-avl-high-update-rate-${DeploymentStage}"
+      AlarmDescription: >
+        AVL position updates exceed expected burst. A single device flooding
+        updates may indicate a GPS malfunction or a denial-of-service attempt.
+        Investigate device IDs in /aws/iot/{app}-avl-errors-{stage} logs.
+      Namespace: !Sub "${AppName}/AVL"
+      MetricName: PositionUpdateCount
+      Dimensions:
+        - Name: Stage
+          Value: !Ref DeploymentStage
+      Statistic: Sum
+      Period: 60
+      # 1,000 updates/minute = ~16/second; a single patrol car averages ~1/5s.
+      Threshold: 1000
+      EvaluationPeriods: 2
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  # Stale units: custom metric emitted by AvlPositionIngestFunction.
+  # Fires when any unit goes > AvlStaleThresholdMinutes without a position update.
+  AlarmAvlStaleUnits:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AppName}-avl-stale-units-${DeploymentStage}"
+      AlarmDescription: !Sub >
+        One or more units have not reported a position in the last
+        ${AvlStaleThresholdMinutes} minutes. This may indicate a device
+        connectivity issue or a downed responder.
+      Namespace: !Sub "${AppName}/AVL"
+      MetricName: StaleUnitCount
+      Dimensions:
+        - Name: Stage
+          Value: !Ref DeploymentStage
+      Statistic: Maximum
+      Period: !Ref AvlStaleThresholdMinutes
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  AvlDeviceStateTableName:
+    Value: !Ref AvlDeviceStateTable
+    Export:
+      Name: !Sub "${AWS::StackName}-AvlDeviceStateTableName"
+
+  AvlDeviceStateTableArn:
+    Value: !GetAtt AvlDeviceStateTable.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-AvlDeviceStateTableArn"
+
+  AvlPositionIngestFunctionArn:
+    Value: !GetAtt AvlPositionIngestFunction.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-AvlPositionIngestFunctionArn"
+
+  AvlIotTopicRuleArn:
+    Value: !GetAtt AvlIotTopicRule.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-AvlIotTopicRuleArn"
+
+  AvlIotPublishPolicyName:
+    Value: !Ref AvlIotPublishPolicy
+    Description: >
+      IoT Core policy name. Attach to device certificates (fleet provisioning)
+      or use as the policy template when configuring MQTT-over-WebSocket clients.
+    Export:
+      Name: !Sub "${AWS::StackName}-AvlIotPublishPolicyName"
+
+  # The IoT ATS data endpoint is deterministic from the account ID.
+  # Mobile apps connect to this URL for MQTT-over-WebSocket (port 443).
+  AvlIotEndpointAts:
+    Value: !Sub "${AWS::AccountId}-ats.iot.${AWS::Region}.amazonaws.com"
+    Description: >
+      IoT Core ATS data endpoint for MQTT-over-WebSocket connections.
+      Mobile apps: wss://{this-value}/mqtt
+    Export:
+      Name: !Sub "${AWS::StackName}-AvlIotEndpointAts"

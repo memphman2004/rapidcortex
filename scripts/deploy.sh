@@ -179,6 +179,10 @@ if [[ "$DEPLOY_MODE" == "stack" ]]; then
     echo "ERROR: sam validate failed for $STACK_TPL" >&2
     exit 1
   }
+  # Per-stack packaging strategy; unregistered (e.g. data-layer, alarms) stacks have no ZIP Lambdas to size.
+  # shellcheck source=scripts/lib/lambda-deploy-strategy.sh
+  source "${ROOT}/scripts/lib/lambda-deploy-strategy.sh"
+  RC_LAMBDA_UNKNOWN_STRATEGY=layered rc_apply_lambda_strategy "${DEPLOY_STACK_TEMPLATE%.yaml}" || exit 1
   NO_EXEC_ARGS=()
   [[ "$CHANGESET_ONLY" -eq 1 ]] && NO_EXEC_ARGS+=(--no-execute-changeset)
   # sam deploy --resolve-s3 handles Lambda code packaging automatically.
@@ -363,35 +367,36 @@ sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-nexiq-in
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-nexiq-signals.yaml"
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-analytics.yaml"
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-mcp-watch.yaml"
-# Section 5c: templates in root template not previously in validate loop (added 2026-11-17)
-# Using plain `sam validate` (not --lint) because these templates have W3011 warnings
-# (DeletionPolicy without UpdateReplacePolicy) that need a separate fix pass.
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-escalation.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-field.yaml"
+# Section 5c: W3011 warnings resolved — all Route/Integration resources now have both
+# DeletionPolicy and UpdateReplacePolicy: Retain (protect-apigw-resources.py 2026-11-23).
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-escalation.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-field.yaml"
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-live-assist.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-rapid-iq.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-rapid-iq-pipeline.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-rms.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-2-rcs.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-2-realtime.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-2-ng911.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-clery-act.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-vertical-alerts.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-rapid-iq.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-rapid-iq-pipeline.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-rms.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-2-rcs.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-2-realtime.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-2-ng911.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-clery-act.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-vertical-alerts.yaml"
 # Section 5a: standalone templates deployed via individual deploy-*.sh scripts (added 2026-11-17)
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-3-contacts.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-3-psap-crm.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-3-hiring.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-3-leads-crm.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-3-marketing.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-3-pricing-catalog.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-3-deployments-map.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-2-deception.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-3-contacts.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-3-psap-crm.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-3-hiring.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-3-leads-crm.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-3-marketing.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-3-pricing-catalog.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-3-deployments-map.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-2-deception.yaml"
 fi
 
 echo "IAM managed policy size preflight (6,144-byte cap)..."
 python3 "${ROOT}/scripts/check-iam-managed-policy-sizes.py" --headroom 512
 echo "IAM AWS::NoValue Resource/Action preflight..."
 python3 "${ROOT}/scripts/check-iam-novalue-resources.py"
+echo "API GW Route/Integration rollback-protection preflight..."
+python3 "${ROOT}/scripts/protect-apigw-resources.py" --check
 
 ROOT_DOMAIN="${ROOT_DOMAIN:-rapidcortex.us}"
 API_SUBDOMAIN_PREFIX="${API_SUBDOMAIN_PREFIX:-api}"
@@ -455,6 +460,8 @@ echo "════════════════════════�
 source "${ROOT}/scripts/lib/api-vendor-lock.sh"
 # shellcheck source=scripts/lib/prepare-api-vendor-for-sam.sh
 source "${ROOT}/scripts/lib/prepare-api-vendor-for-sam.sh"
+# shellcheck source=scripts/lib/lambda-deploy-strategy.sh
+source "${ROOT}/scripts/lib/lambda-deploy-strategy.sh"
 rc_acquire_api_vendor_lock
 if [[ "${SKIP_ROOT_NPM_INSTALL:-0}" == "1" ]]; then
   echo "SKIP_ROOT_NPM_INSTALL=1 — using existing workspace node_modules"
@@ -518,8 +525,21 @@ if [[ -n "${SAM_NODE_MODULES_HARDLINK:-}" && -d "${SAM_NODE_MODULES_SRC}" ]]; th
   unset _src_dev _dst_dev _freeze
 fi
 sam_build_failed=0
+# Per-stack packaging strategy (infra/lambda-deploy-strategies.yaml). A global SAM_LEAN_BUILD
+# double-bundles or strips deps across the whole tree (2026-11 incident), so it is ignored here.
+rc_prepare_full_tree_lambda_build_env
+# SAM --cached keys on source hashes, not env. Bust the cache when packaging policy changes so a
+# stale lean artifact is never reused for a ZIP_BUNDLED stack.
+_RC_PKG_FP="$(cat "${ROOT}/infra/lambda-deploy-strategies.yaml" "${ROOT}/apps/api/Makefile" 2>/dev/null | shasum | awk '{print $1}')"
+_RC_PKG_FP_FILE="${HOME}/.rapid-cortex-sam-build/.packaging-fingerprint"
+mkdir -p "$(dirname "${_RC_PKG_FP_FILE}")"
+_RC_FORCE_NO_CACHE=0
+if [[ "$(cat "${_RC_PKG_FP_FILE}" 2>/dev/null || true)" != "${_RC_PKG_FP}" ]]; then
+  echo "Lambda packaging policy changed since last build — forcing sam build --no-cached."
+  _RC_FORCE_NO_CACHE=1
+fi
 SAM_BUILD_CLI=(sam build --template-file infra/template.yaml --build-dir "${SAM_BUILD_DIR}")
-if [[ "${SAM_BUILD_USE_CACHE}" == "1" ]]; then
+if [[ "${SAM_BUILD_USE_CACHE}" == "1" && "${_RC_FORCE_NO_CACHE}" != "1" ]]; then
   SAM_BUILD_CLI+=(--cached)
 else
   SAM_BUILD_CLI+=(--no-cached)
@@ -607,9 +627,19 @@ fi
 if [[ "$sam_build_failed" -ne 0 ]]; then
   exit "$sam_build_failed"
 fi
+[[ "${SKIP_SAM_BUILD:-0}" == "1" ]] || printf '%s' "${_RC_PKG_FP}" > "${_RC_PKG_FP_FILE}" 2>/dev/null || true
 
 echo "Template size gate (SAM build dir: ${SAM_BUILD_DIR})..."
 RC_SAM_BUILD_DIR="${SAM_BUILD_DIR}" bash "${ROOT}/scripts/infra-template-size-check.sh"
+
+# Phase 3 gate: 250 MB unzipped limit, duplicate deps, jose/JWT smoke, handler imports.
+# Aborts BEFORE CloudFormation so an oversize/broken artifact cannot roll the nested tree back.
+# Bypass only deliberately: SKIP_LAMBDA_PACKAGE_GATE=1.
+echo "==> Lambda package gate (pre-CloudFormation)"
+python3 "${ROOT}/scripts/check-lambda-package-limits.py" --build-dir "${SAM_BUILD_DIR}" || {
+  echo "Deploy blocked: Lambda package gate failed. See ${SAM_BUILD_DIR}/lambda-readiness-report.md" >&2
+  exit 1
+}
 
 PARAMS="DeploymentStage=${STAGE} RootDomainName=${ROOT_DOMAIN} ApiSubdomainPrefix=${API_SUBDOMAIN_PREFIX} AppName=${APP_NAME}"
 if [[ -n "${DDB_TABLE_PREFIX:-}" ]]; then

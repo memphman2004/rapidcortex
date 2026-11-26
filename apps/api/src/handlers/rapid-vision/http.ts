@@ -38,6 +38,7 @@ import {
   requireActiveIncident,
 } from "../../integrations/incidents/require-active-incident.js";
 import { requireAddon } from "../../middleware/requireAddon.js";
+import { requireCore } from "../../middleware/requireProduct.js";
 import { visionStore } from "../../rapid-vision/store.js";
 import { DemoVisionProvider } from "../../rapid-vision/providers/DemoVisionProvider.js";
 import { resolveVisionSessionKvsRef } from "../../rapid-vision/kvs-media-ref.js";
@@ -65,13 +66,16 @@ function pathOf(event: { rawPath?: string; requestContext?: { http?: { path?: st
 async function gate(
   event: APIGatewayProxyEventV2,
   permission: string,
-): Promise<{ user: UserContext } | { response: ReturnType<typeof ok> }> {
+): Promise<{ user: UserContext } | { response: APIGatewayProxyResultV2 }> {
   const user = await getUserContext(event);
   if (!user) return { response: unauthorized() };
   if (!isUserAccountActive(user)) return { response: unauthorized(ACCOUNT_INACTIVE_MESSAGE) };
   const blocked = operationalPasswordBlock(user);
   if (blocked) return { response: blocked };
   if (!env.enableRapidVision) return { response: serviceUnavailable("iQ Vision™ is disabled") };
+  // G14 — product gate: Core subscription required for Rapid Vision.
+  const productDenial = await requireCore(event, user);
+  if (productDenial) return { response: productDenial };
   if (!authz.canPerform(user, permission)) return { response: forbidden() };
   return { user };
 }

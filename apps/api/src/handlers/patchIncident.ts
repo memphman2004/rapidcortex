@@ -1,6 +1,7 @@
 import type { APIGatewayProxyHandlerV2 } from "aws-lambda";
 import { patchIncidentDispatcherSchema } from "rapid-cortex-shared";
 import { ACCOUNT_INACTIVE_MESSAGE, getUserContext, isUserAccountActive } from "../lib/auth.js";
+import { requireCad } from "../middleware/requireProduct.js";
 import { operationalPasswordBlock } from "../lib/operationalPasswordGate.js";
 import {
   badRequest,
@@ -27,6 +28,9 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     const user = await getUserContext(event);
     if (!user) return unauthorized();
     if (!isUserAccountActive(user)) return unauthorized(ACCOUNT_INACTIVE_MESSAGE);
+    // G14 — product gate: CAD module must be licensed.
+    const productGate = await requireCad(event, user);
+    if (productGate) return productGate;
     const pwd = operationalPasswordBlock(user);
     if (pwd) return pwd;
 

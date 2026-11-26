@@ -451,12 +451,15 @@ export class LiveVideoService {
     const session = await repo.getByCallerTokenHash(hashToken(decodeURIComponent(token)));
     if (!session) throw new Error("NOT_FOUND");
     assertSessionOpen(session);
+    // A pending session has not been consented to yet. Do not store a caller offer or ICE candidates
+    // unless this same request carries the explicit consent (or consent was recorded earlier).
+    const callerConsented = payload.consentAccepted === true || session.status !== "pending";
     await repo.updateHeartbeat({
       sessionId: session.sessionId,
       role: "caller",
       heartbeatAt: nowIso(),
-      offerSdp: payload.offerSdp,
-      iceCandidate: payload.iceCandidate,
+      offerSdp: callerConsented ? payload.offerSdp : undefined,
+      iceCandidate: callerConsented ? payload.iceCandidate : undefined,
     });
     if (payload.consentAccepted && session.status === "pending") {
       await repo.markActive(session.sessionId, nowIso());
@@ -525,12 +528,14 @@ export class LiveVideoService {
       });
       return toJoinResponse(ended, "caller", await resolveWebRtcIceServers());
     }
+    // Heartbeats can never carry media signaling for a session the caller has not consented to.
+    const callerConsented = session.status !== "pending";
     const updated = await repo.updateHeartbeat({
       sessionId: session.sessionId,
       role: "caller",
       heartbeatAt: nowIso(),
-      offerSdp: payload.offerSdp,
-      iceCandidate: payload.iceCandidate,
+      offerSdp: callerConsented ? payload.offerSdp : undefined,
+      iceCandidate: callerConsented ? payload.iceCandidate : undefined,
     });
     return toJoinResponse(updated, "caller", await resolveWebRtcIceServers());
   }

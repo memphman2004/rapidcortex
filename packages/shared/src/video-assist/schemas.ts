@@ -88,8 +88,24 @@ export const videoAssistSignalBodySchema = z.discriminatedUnion("kind", [
 
 export type VideoAssistSignalBody = z.infer<typeof videoAssistSignalBodySchema>;
 
+/**
+ * Version of the caller-facing consent notice (camera/microphone/bystander/retention wording).
+ * Bump whenever the notice text in the caller page changes so each recorded consent can be tied to
+ * exactly what the caller agreed to.
+ */
+export const VIDEO_ASSIST_CONSENT_NOTICE_VERSION = "2026-11-25.1";
+
 export const videoAssistConsentBodySchema = z.object({
   acknowledged: z.literal(true),
+  /**
+   * Explicit camera consent. Optional only so pre-versioned clients (acknowledged-only) keep working
+   * during rollout; when present it must be true.
+   */
+  consentVideo: z.literal(true).optional(),
+  /** Separate, optional microphone consent. Audio is never captured unless this is true. */
+  consentAudio: z.boolean().optional().default(false),
+  /** Notice version the caller was shown (see VIDEO_ASSIST_CONSENT_NOTICE_VERSION). */
+  noticeVersion: z.string().trim().min(1).max(32).optional(),
   /** Optional client metadata (user agent, coarse locale). */
   client: z
     .object({
@@ -131,6 +147,12 @@ export const videoAssistDispatcherSessionSchema = videoAssistPublicSessionSchema
   updatedAt: z.string(),
   smsSentAt: z.string().nullable().optional(),
   consentAt: z.string().nullable().optional(),
+  /** Caller agreed to camera sharing (true once consent is recorded). */
+  consentVideo: z.boolean().optional(),
+  /** Caller separately agreed to microphone sharing. */
+  consentAudio: z.boolean().optional(),
+  /** Consent notice version shown to the caller. */
+  consentNoticeVersion: z.string().nullable().optional(),
   openedAt: z.string().nullable().optional(),
   streamStartedAt: z.string().nullable().optional(),
   endedAt: z.string().nullable().optional(),

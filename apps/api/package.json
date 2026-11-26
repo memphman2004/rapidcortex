@@ -67,5 +67,9 @@
     "@types/pdfkit": "^0.17.6",
     "@types/qrcode": "^1.5.5",
     "typescript": "^5.7.2"
+  },
+  "overrides": {
+    "undici": ">=6.19.8",
+    "zod": ">=3.23.0"
   }
 }

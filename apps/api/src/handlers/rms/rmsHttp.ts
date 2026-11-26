@@ -26,6 +26,7 @@ import { AuthorizationService } from "rapid-cortex-security";
 import { ACCOUNT_INACTIVE_MESSAGE, getUserContext, isUserAccountActive } from "../../lib/auth.js";
 import { withCorrelationHeaders } from "../../lib/correlation.js";
 import { env } from "../../lib/env.js";
+import { requireRms } from "../../middleware/requireProduct.js";
 import { getRmsAdapter, resolveAgencyRmsConfig } from "../../lib/rms/adapters.js";
 import { auditRmsMutation, AUDIT_EVENT_TYPES } from "../../lib/rms/audit.js";
 import {
@@ -176,6 +177,10 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
     if (!isUserAccountActive(user)) {
       return withCorrelationHeaders(event, unauthorized(ACCOUNT_INACTIVE_MESSAGE));
     }
+
+    // G14 — product gate: RMS module must be licensed before accessing records/reports.
+    const productDenial = await requireRms(event, user);
+    if (productDenial) return withCorrelationHeaders(event, productDenial);
 
     const agencyId = user.agencyId;
     if (!agencyId && !isRcsuperadmin(user)) {

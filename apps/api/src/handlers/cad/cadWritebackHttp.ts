@@ -28,6 +28,7 @@ import { IncidentRepository } from "../../repositories/incidentRepository.js";
 import { FieldConfidenceService } from "../../services/fieldConfidenceService.js";
 import { incidentTimelineLogger } from "../../lib/incidentTimelineLogger.js";
 import { requireAddon } from "../../middleware/requireAddon.js";
+import { requireCad } from "../../middleware/requireProduct.js";
 import {
   badRequest,
   badRequestFromZod,
@@ -183,6 +184,9 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       });
       return unauthorized(ACCOUNT_INACTIVE_MESSAGE);
     }
+    // G14 — product gate first (coarse: CAD product licensed?), then addon gate (fine: specific CAD feature).
+    const productGate = await requireCad(event, user);
+    if (productGate) return productGate;
     const addonGate = await requireCadAddon(event, user);
     if (addonGate) return addonGate;
 

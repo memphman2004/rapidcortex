@@ -214,7 +214,7 @@ else
   echo "# NEXT_PUBLIC_WEBSOCKET_URL=(WebSocketApiUrl not in stack outputs)"
 fi
 echo "NEXT_PUBLIC_ENABLE_GUEST_ASSIST=1"
-echo "# GUEST_ASSIST_SESSION_SECRET=(same value on web ECS and AppSamRealtime2Stack)"
+echo "# GUEST_ASSIST_SESSION_SECRET_ARN=… (resolve via scripts/lib/resolve-guest-assist-secret.sh; never commit the value)"
 echo "# ANTHROPIC_API_KEY is injected on ECS from ANTHROPIC_API_KEY_SECRET_ARN — never put it in the static HTML"
 echo ""
 echo "# --- Occupant alerts / ENS / Four Winds (default on when unset) ---"

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { VideoAssistPublicSession } from "rapid-cortex-shared";
+import { VIDEO_ASSIST_CONSENT_NOTICE_VERSION, type VideoAssistPublicSession } from "rapid-cortex-shared";
 
 type LocaleKey = "en" | "es";
 
@@ -11,7 +11,9 @@ const STRINGS: Record<
     title: string;
     lead: string;
     bullets: string[];
-    consentLabel: string;
+    consentVideoLabel: string;
+    consentAudioLabel: string;
+    consentSaveFailed: string;
     startVideo: string;
     startCameraOnly: string;
     switchCamera: string;
@@ -30,10 +32,14 @@ const STRINGS: Record<
       "NexCort iQ has requested temporary live video to help emergency personnel assess the situation. This link works once and expires automatically.",
     bullets: [
       "No app install — your mobile browser only.",
-      "You can stop sharing at any time.",
+      "You choose whether to start. You can stop at any time, and dispatch cannot turn your camera back on.",
+      "Dispatch can see what your camera sees and may save still images for the incident record.",
+      "Point the camera only at what responders need to see. Do not film people who have not agreed to be on camera.",
       "Use only if you feel safe to do so.",
     ],
-    consentLabel: "I understand and agree to share my camera for this session.",
+    consentVideoLabel: "I understand and agree to share my camera with emergency dispatch for this session.",
+    consentAudioLabel: "Also share my microphone (optional).",
+    consentSaveFailed: "We could not record your choice, so video was not started. Please try again.",
     startVideo: "Start video",
     startCameraOnly: "Start camera (no microphone)",
     switchCamera: "Switch camera",
@@ -51,10 +57,14 @@ const STRINGS: Record<
       "NexCort iQ solicita video en vivo temporal para ayudar al personal de emergencia a evaluar la situación. Este enlace es de un solo uso y caduca automáticamente.",
     bullets: [
       "Sin instalar aplicaciones: solo el navegador del teléfono.",
-      "Puede dejar de compartir en cualquier momento.",
+      "Usted decide si empieza. Puede parar en cualquier momento y despacho no puede volver a encender su cámara.",
+      "Despacho puede ver lo que ve su cámara y puede guardar imágenes fijas para el registro del incidente.",
+      "Apunte la cámara solo a lo que el personal necesita ver. No grabe a personas que no hayan aceptado salir en cámara.",
       "Úselo solo si se siente seguro.",
     ],
-    consentLabel: "Entiendo y acepto compartir mi cámara para esta sesión.",
+    consentVideoLabel: "Entiendo y acepto compartir mi cámara con despacho de emergencias durante esta sesión.",
+    consentAudioLabel: "También compartir mi micrófono (opcional).",
+    consentSaveFailed: "No pudimos registrar su decisión, por lo que el video no se inició. Inténtelo de nuevo.",
     startVideo: "Iniciar video",
     startCameraOnly: "Solo cámara (sin micrófono)",
     switchCamera: "Cambiar cámara",
@@ -86,6 +96,7 @@ export function VideoAssistCallerClient({ token }: { token: string }) {
   const sessionRef = useRef<VideoAssistPublicSession | null>(null);
   const [errCode, setErrCode] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
+  const [consentAudio, setConsentAudio] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [ended, setEnded] = useState(false);
   const [localActive, setLocalActive] = useState(false);
@@ -192,14 +203,24 @@ export function VideoAssistCallerClient({ token }: { token: string }) {
     setBusy("start");
     setErrCode(null);
     try {
-      await fetch(publicPath(token, "consent"), {
+      // Server records consent first. Camera/mic are never requested unless this succeeds, and the
+      // API refuses offer/ICE signaling for a session with no recorded consent.
+      const allowMic = Boolean(sessionRef.current?.allowMicrophone) && consentAudio;
+      const consentRes = await fetch(publicPath(token, "consent"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           acknowledged: true,
+          consentVideo: true,
+          consentAudio: allowMic,
+          noticeVersion: VIDEO_ASSIST_CONSENT_NOTICE_VERSION,
           client: { userAgent: navigator.userAgent, language: navigator.language },
         }),
       });
+      if (!consentRes.ok) {
+        setErrCode("consent");
+        return;
+      }
       const iceRes = await fetch(publicPath(token, "ice-config"), { cache: "no-store" });
       const icePayload = iceRes.ok ? await iceRes.json().catch(() => null) : null;
       const iceServers =
@@ -211,7 +232,6 @@ export function VideoAssistCallerClient({ token }: { token: string }) {
           ? (icePayload as { iceServers: RTCIceServer[] }).iceServers
           : [{ urls: "stun:stun.l.google.com:19302" }];
 
-      const allowMic = Boolean(sessionRef.current?.allowMicrophone);
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: facingRef.current },
         audio: allowMic,
@@ -252,7 +272,7 @@ export function VideoAssistCallerClient({ token }: { token: string }) {
     } finally {
       setBusy(null);
     }
-  }, [consent, loadSession, token]);
+  }, [consent, consentAudio, loadSession, token]);
 
   const switchCamera = useCallback(async () => {
     const stream = localStreamRef.current;
@@ -357,11 +377,27 @@ export function VideoAssistCallerClient({ token }: { token: string }) {
 
       <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3 text-sm text-slate-200">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1" />
-        <span>{t.consentLabel}</span>
+        <span>{t.consentVideoLabel}</span>
       </label>
+      {session?.allowMicrophone ? (
+        <label className="mt-2 flex cursor-pointer items-start gap-3 rounded-lg border border-slate-800 bg-slate-900/60 p-3 text-sm text-slate-200">
+          <input
+            type="checkbox"
+            checked={consentAudio}
+            onChange={(e) => setConsentAudio(e.target.checked)}
+            className="mt-1"
+          />
+          <span>{t.consentAudioLabel}</span>
+        </label>
+      ) : null}
 
       {errCode === "generic" ? (
         <p className="mt-4 rounded-md border border-rose-900/50 bg-rose-950/30 px-3 py-2 text-xs text-rose-100">{t.errorGeneric}</p>
+      ) : null}
+      {errCode === "consent" ? (
+        <p className="mt-4 rounded-md border border-rose-900/50 bg-rose-950/30 px-3 py-2 text-xs text-rose-100" role="alert">
+          {t.consentSaveFailed}
+        </p>
       ) : null}
 
       <div className="mt-6 space-y-2">
@@ -371,7 +407,7 @@ export function VideoAssistCallerClient({ token }: { token: string }) {
           onClick={() => void start()}
           className="w-full rounded-xl bg-sky-600 py-3 text-sm font-semibold text-white shadow-lg shadow-sky-950/40 hover:bg-sky-500 disabled:opacity-40"
         >
-          {busy === "start" ? "…" : session?.allowMicrophone ? t.startVideo : t.startCameraOnly}
+          {busy === "start" ? "…" : session?.allowMicrophone && consentAudio ? t.startVideo : t.startCameraOnly}
         </button>
         <button
           type="button"

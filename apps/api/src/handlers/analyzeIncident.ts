@@ -12,6 +12,7 @@ import {
 import { AnalysisService } from "../services/analysisService.js";
 import { NormalizedAiError } from "../ai/normalizedAiError.js";
 import { requireAddon } from "../middleware/requireAddon.js";
+import { requireCad } from "../middleware/requireProduct.js";
 
 const service = new AnalysisService();
 const requireAnalysisAddon = requireAddon("ai.");
@@ -32,6 +33,9 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     const user = await getUserContext(event);
     if (!user) return unauthorized();
     if (!isUserAccountActive(user)) return unauthorized(ACCOUNT_INACTIVE_MESSAGE);
+    // G14 — product gate: CAD module must be licensed before addon check.
+    const productGate = await requireCad(event, user);
+    if (productGate) return productGate;
     const addonGate = await requireAnalysisAddon(event, user);
     if (addonGate) return addonGate;
     const pwd = operationalPasswordBlock(user);

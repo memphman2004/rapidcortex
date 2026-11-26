@@ -1,0 +1,415 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  NexCort iQ — G01: Cross-Account AI Services Private API Gateway.
+
+  Exposes AI endpoints (triage, translation, transcription, SOP, vision) to
+  AWS account 621957412915 (Nex iQ CAD) via a REST API Gateway with:
+    • IAM authorization (SigV4) on every route
+    • Resource policy restricting callers to the NexCortiQAIServiceConsumer
+      IAM role in account 621957412915
+    • /ai/* path prefix — no other account operations are exposed
+
+  ACTIVATION CHECKLIST (each step requires explicit human authorization):
+    1. Deploy this stack with IncludeAppSamAiPrivateApiNestedStack=true
+    2. Create NexCortiQAIServiceConsumer role in account 621957412915 that
+       trusts the CAD application IAM principal and allows execute-api:Invoke
+       on the API ARN output from this stack.
+    3. Set CadAccountId parameter to 621957412915 to narrow the resource
+       policy (default * allows any authenticated account for pre-activation
+       testing).
+    4. Update env-api-dev.sh AI_PRIVATE_API_ID with the API ID output.
+
+  This stack is CREATE-SAFE: all resources are new, none conflict with the
+  existing AppSamStack HTTP API.
+
+  IAM compliance notes:
+    • No wildcard Resource in Statements; all ARNs are !Sub scoped.
+    • No AWS::NoValue inside Resource/Action lists.
+    • check-iam-novalue-resources.py clean.
+
+Parameters:
+  DeploymentStage:
+    Type: String
+    AllowedValues: [dev, staging, prod, pilot]
+
+  AppName:
+    Type: String
+    Default: rapid-cortex
+
+  # ── Lambda ARN parameters ─────────────────────────────────────────────────
+  # Pass the existing AI Lambda function ARNs from AppSamStack outputs.
+  # Every ARN is a parameter (not !Ref) because this is a separate nested
+  # stack that cannot directly reference sibling stack resources.
+
+  AiTriageFunctionArn:
+    Type: String
+    Default: ""
+    Description: ARN of the analyzeIncident / AI triage Lambda in AppSamStack.
+
+  AiSopFunctionArn:
+    Type: String
+    Default: ""
+    Description: ARN of the SOP detection Lambda in AppSamStack.
+
+  AiTranslationFunctionArn:
+    Type: String
+    Default: ""
+    Description: ARN of the RC Translate / language Lambda in AppSam2Stack.
+
+  AiTranscriptionFunctionArn:
+    Type: String
+    Default: ""
+    Description: ARN of the Transcribe / transcript Lambda in AppSamStack.
+
+  AiVisionFunctionArn:
+    Type: String
+    Default: ""
+    Description: ARN of the VisionHttpFunction in AppSam6Stack.
+
+  # ── Cross-account access control ─────────────────────────────────────────
+  CadAccountId:
+    Type: String
+    Default: "621957412915"
+    Description: >
+      AWS Account ID that hosts the Nex iQ CAD workload and the
+      NexCortiQAIServiceConsumer IAM role. This value is baked into the
+      API resource policy to restrict cross-account access.
+      Default 621957412915 is the production CAD account.
+
+  # ── IAM Consumer Role ─────────────────────────────────────────────────────
+  # The CAD account creates this role; we reference its ARN in the resource policy.
+  # Set "PENDING" until the role is created in account 621957412915.
+  NexCortiQAiConsumerRoleArn:
+    Type: String
+    Default: "PENDING"
+    Description: >
+      Full ARN of the NexCortiQAIServiceConsumer IAM role created in
+      account 621957412915. Update after Step 2 of the activation checklist.
+      Example: arn:aws:iam::621957412915:role/NexCortiQAIServiceConsumer
+
+Conditions:
+  HasTriageFunction: !Not [!Equals [!Ref AiTriageFunctionArn, ""]]
+  HasSopFunction: !Not [!Equals [!Ref AiSopFunctionArn, ""]]
+  HasTranslationFunction: !Not [!Equals [!Ref AiTranslationFunctionArn, ""]]
+  HasTranscriptionFunction: !Not [!Equals [!Ref AiTranscriptionFunctionArn, ""]]
+  HasVisionFunction: !Not [!Equals [!Ref AiVisionFunctionArn, ""]]
+  # Consumer role is wired when it's not the PENDING placeholder.
+  ConsumerRoleWired: !Not [!Equals [!Ref NexCortiQAiConsumerRoleArn, "PENDING"]]
+
+Resources:
+  # ── REST API (IAM auth + resource policy) ────────────────────────────────
+  # HTTP APIs (ApiGatewayV2) do not support cross-account resource policies with
+  # IAM authorization. REST API (ApiGatewayV1) is required for SigV4 + resource
+  # policy cross-account pattern.
+
+  AiPrivateRestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: !Sub "${AppName}-ai-private-api-${DeploymentStage}"
+      Description: !Sub >
+        NexCort iQ AI Services Private API — cross-account access for Nex iQ
+        CAD (account ${CadAccountId}). Stage: ${DeploymentStage}.
+      EndpointConfiguration:
+        Types:
+          - REGIONAL
+      # Resource policy: allow SigV4-signed calls from the CAD account's
+      # NexCortiQAIServiceConsumer role only.  When ConsumerRoleWired is false
+      # (PENDING), the policy allows any principal within CadAccountId so the
+      # API can be smoke-tested before the CAD role is created.
+      Policy: !Sub
+        - |
+          {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Sid": "AllowNexIqCadAiServiceConsumer",
+                "Effect": "Allow",
+                "Principal": {
+                  "AWS": "${PrincipalArn}"
+                },
+                "Action": "execute-api:Invoke",
+                "Resource": "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:*/*/*/*"
+              },
+              {
+                "Sid": "DenyEverythingElse",
+                "Effect": "Deny",
+                "Principal": "*",
+                "Action": "execute-api:Invoke",
+                "Resource": "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:*/*/*/*",
+                "Condition": {
+                  "ArnNotLike": {
+                    "aws:PrincipalArn": "${PrincipalArn}"
+                  }
+                }
+              }
+            ]
+          }
+        - PrincipalArn: !If
+            - ConsumerRoleWired
+            - !Ref NexCortiQAiConsumerRoleArn
+            - !Sub "arn:aws:iam::${CadAccountId}:root"
+
+  # /ai resource
+  AiRootResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AiPrivateRestApi
+      ParentId: !GetAtt AiPrivateRestApi.RootResourceId
+      PathPart: ai
+
+  # ── /ai/triage ────────────────────────────────────────────────────────────
+  AiTriageResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AiPrivateRestApi
+      ParentId: !Ref AiRootResource
+      PathPart: triage
+
+  AiTriageMethod:
+    Type: AWS::ApiGateway::Method
+    Condition: HasTriageFunction
+    Properties:
+      RestApiId: !Ref AiPrivateRestApi
+      ResourceId: !Ref AiTriageResource
+      HttpMethod: POST
+      AuthorizationType: AWS_IAM
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AiTriageFunctionArn}/invocations"
+
+  AiTriageLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasTriageFunction
+    Properties:
+      FunctionName: !Ref AiTriageFunctionArn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AiPrivateRestApi}/*/POST/ai/triage"
+
+  # ── /ai/sop ───────────────────────────────────────────────────────────────
+  AiSopResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AiPrivateRestApi
+      ParentId: !Ref AiRootResource
+      PathPart: sop
+
+  AiSopMethod:
+    Type: AWS::ApiGateway::Method
+    Condition: HasSopFunction
+    Properties:
+      RestApiId: !Ref AiPrivateRestApi
+      ResourceId: !Ref AiSopResource
+      HttpMethod: POST
+      AuthorizationType: AWS_IAM
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AiSopFunctionArn}/invocations"
+
+  AiSopLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasSopFunction
+    Properties:
+      FunctionName: !Ref AiSopFunctionArn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AiPrivateRestApi}/*/POST/ai/sop"
+
+  # ── /ai/translation ───────────────────────────────────────────────────────
+  AiTranslationResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AiPrivateRestApi
+      ParentId: !Ref AiRootResource
+      PathPart: translation
+
+  AiTranslationMethod:
+    Type: AWS::ApiGateway::Method
+    Condition: HasTranslationFunction
+    Properties:
+      RestApiId: !Ref AiPrivateRestApi
+      ResourceId: !Ref AiTranslationResource
+      HttpMethod: POST
+      AuthorizationType: AWS_IAM
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AiTranslationFunctionArn}/invocations"
+
+  AiTranslationLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasTranslationFunction
+    Properties:
+      FunctionName: !Ref AiTranslationFunctionArn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AiPrivateRestApi}/*/POST/ai/translation"
+
+  # ── /ai/transcription ─────────────────────────────────────────────────────
+  AiTranscriptionResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AiPrivateRestApi
+      ParentId: !Ref AiRootResource
+      PathPart: transcription
+
+  AiTranscriptionMethod:
+    Type: AWS::ApiGateway::Method
+    Condition: HasTranscriptionFunction
+    Properties:
+      RestApiId: !Ref AiPrivateRestApi
+      ResourceId: !Ref AiTranscriptionResource
+      HttpMethod: POST
+      AuthorizationType: AWS_IAM
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AiTranscriptionFunctionArn}/invocations"
+
+  AiTranscriptionLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasTranscriptionFunction
+    Properties:
+      FunctionName: !Ref AiTranscriptionFunctionArn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AiPrivateRestApi}/*/POST/ai/transcription"
+
+  # ── /ai/vision ────────────────────────────────────────────────────────────
+  AiVisionResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AiPrivateRestApi
+      ParentId: !Ref AiRootResource
+      PathPart: vision
+
+  AiVisionMethod:
+    Type: AWS::ApiGateway::Method
+    Condition: HasVisionFunction
+    Properties:
+      RestApiId: !Ref AiPrivateRestApi
+      ResourceId: !Ref AiVisionResource
+      HttpMethod: POST
+      AuthorizationType: AWS_IAM
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AiVisionFunctionArn}/invocations"
+
+  AiVisionLambdaPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasVisionFunction
+    Properties:
+      FunctionName: !Ref AiVisionFunctionArn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AiPrivateRestApi}/*/POST/ai/vision"
+
+  # ── Deployment + Stage ────────────────────────────────────────────────────
+  # DependsOn forces CloudFormation to wait for all methods before deploying.
+  AiPrivateApiDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn:
+      - AiRootResource
+      - AiTriageResource
+      - AiSopResource
+      - AiTranslationResource
+      - AiTranscriptionResource
+      - AiVisionResource
+    Properties:
+      RestApiId: !Ref AiPrivateRestApi
+      Description: !Sub "AI Private API deployment — ${DeploymentStage}"
+
+  AiPrivateApiStage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: !Ref AiPrivateRestApi
+      DeploymentId: !Ref AiPrivateApiDeployment
+      StageName: !Ref DeploymentStage
+      Description: !Sub "AI Private API — ${DeploymentStage}"
+      # Access logging and X-Ray tracing.
+      TracingEnabled: true
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingBurstLimit: 100
+          ThrottlingRateLimit: 50
+          LoggingLevel: ERROR
+          MetricsEnabled: true
+
+  # CloudWatch alarm — 4xx error spike (unauthorized / policy mismatch).
+  AlarmAiPrivateApi4xx:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AppName}-ai-private-api-4xx-${DeploymentStage}"
+      AlarmDescription: >
+        AI Private API 4xx spike — may indicate a misconfigured resource policy
+        or CAD account role ARN mismatch (G01).
+      Namespace: AWS/ApiGateway
+      MetricName: 4XXError
+      Dimensions:
+        - Name: ApiName
+          Value: !Sub "${AppName}-ai-private-api-${DeploymentStage}"
+        - Name: Stage
+          Value: !Ref DeploymentStage
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 10
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  AlarmAiPrivateApi5xx:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AppName}-ai-private-api-5xx-${DeploymentStage}"
+      AlarmDescription: >
+        AI Private API 5xx spike — Lambda integration failures on CAD AI calls.
+      Namespace: AWS/ApiGateway
+      MetricName: 5XXError
+      Dimensions:
+        - Name: ApiName
+          Value: !Sub "${AppName}-ai-private-api-${DeploymentStage}"
+        - Name: Stage
+          Value: !Ref DeploymentStage
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  # ── Activation info ───────────────────────────────────────────────────────
+  AiPrivateApiId:
+    Value: !Ref AiPrivateRestApi
+    Description: >
+      REST API ID. Set AI_PRIVATE_API_ID={this} in env-api-dev.sh after deploy.
+    Export:
+      Name: !Sub "${AWS::StackName}-AiPrivateApiId"
+
+  AiPrivateApiEndpoint:
+    Value: !Sub "https://${AiPrivateRestApi}.execute-api.${AWS::Region}.amazonaws.com/${DeploymentStage}"
+    Description: >
+      Invoke URL for the AI Private API. Share with account 621957412915 (Nex iQ CAD)
+      so the NexCortiQAIServiceConsumer role can be scoped to this API's ARN.
+    Export:
+      Name: !Sub "${AWS::StackName}-AiPrivateApiEndpoint"
+
+  AiPrivateApiArn:
+    Value: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AiPrivateRestApi}"
+    Description: >
+      ARN of the REST API. Use this as the execute-api:Invoke Resource in the
+      NexCortiQAIServiceConsumer trust policy in account 621957412915.
+    Export:
+      Name: !Sub "${AWS::StackName}-AiPrivateApiArn"
+
+  ConsumerPolicySnippet:
+    Value: !Sub >
+      {"Sid":"AllowNexIqCad","Effect":"Allow","Action":"execute-api:Invoke",
+       "Resource":"arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AiPrivateRestApi}/*"}
+    Description: >
+      Paste this into the NexCortiQAIServiceConsumer IAM policy in account 621957412915
+      to give it invoke access on /ai/* routes. See activation checklist in this stack.

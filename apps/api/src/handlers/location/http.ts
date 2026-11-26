@@ -30,7 +30,7 @@ import { searchNearbyEducation } from "../../location/education-places.js";
 import { searchNearbyHospitals } from "../../location/hospital-places.js";
 import { calculateRoute } from "../../location/routing.js";
 import { deleteZoneGeofence, listAgencyGeofences, upsertZoneGeofence } from "../../location/geofence.js";
-import { getAgencyDevicePositions, updateDevicePosition } from "../../location/tracker.js";
+import { getAgencyDevicePositions, updateDevicePosition, writeDeviceState } from "../../location/tracker.js";
 
 const authz = new AuthorizationService();
 const auditRepo = new AuditRepository();
@@ -199,6 +199,32 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         parsed.data.longitude,
         parsed.data.latitude,
       );
+      // G03 — persist device state for stale-unit detection (fail-soft).
+      void writeDeviceState(
+        user.agencyId,
+        result.deviceId,
+        parsed.data.latitude,
+        parsed.data.longitude,
+      );
+      // G03 — audit position update (CJIS audit: every responder location write logged).
+      try {
+        await auditRepo.create({
+          eventId: makeId("audit"),
+          agencyId: user.agencyId,
+          actorId: user.userId,
+          type: AUDIT_EVENT_TYPES.LOCATION_DEVICE_POSITION_UPDATED,
+          details: {
+            deviceId: result.deviceId,
+            latitude: parsed.data.latitude,
+            longitude: parsed.data.longitude,
+          },
+          createdAt: new Date().toISOString(),
+          resourceType: "device",
+          resourceId: result.deviceId,
+        });
+      } catch {
+        // Never let an audit write failure block the position response.
+      }
       return withCorrelationHeaders(event, ok(result));
     }
 

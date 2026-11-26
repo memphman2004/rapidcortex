@@ -198,8 +198,16 @@ fi
 if [[ -n "${ANTHROPIC_API_KEY_SECRET_ARN:-}" ]]; then
   DEPLOY_OVERRIDES+=( "AnthropicApiKeySecretArn=${ANTHROPIC_API_KEY_SECRET_ARN}" )
 fi
+if [[ -z "${GUEST_ASSIST_SESSION_SECRET:-}" && -n "${GUEST_ASSIST_SESSION_SECRET_ARN:-}" ]]; then
+  # shellcheck source=scripts/lib/resolve-guest-assist-secret.sh
+  # ROOT is set earlier in this script to the repo root.
+  source "${ROOT}/scripts/lib/resolve-guest-assist-secret.sh" || true
+fi
 if [[ -n "${GUEST_ASSIST_SESSION_SECRET:-}" ]]; then
   DEPLOY_OVERRIDES+=( "GuestAssistSessionSecret=${GUEST_ASSIST_SESSION_SECRET}" )
+fi
+if [[ -n "${GUEST_ASSIST_SESSION_SECRET_ARN:-}" ]]; then
+  DEPLOY_OVERRIDES+=( "GuestAssistSessionSecretArn=${GUEST_ASSIST_SESSION_SECRET_ARN}" )
 fi
 WS_URL="${NEXT_PUBLIC_WEBSOCKET_URL:-}"
 if [[ -z "$WS_URL" ]]; then

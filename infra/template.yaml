@@ -143,7 +143,15 @@ Parameters:
     Type: String
     Default: ""
     NoEcho: true
-    Description: HMAC secret for QR Guest Assist WebSocket sessions. Empty keeps staff chat on the local mock path.
+    Description: >-
+      HMAC secret for QR Guest Assist WebSocket sessions (NoEcho; prefer loading from
+      GuestAssistSessionSecretArn at deploy time — never commit the value).
+  GuestAssistSessionSecretArn:
+    Type: String
+    Default: ""
+    Description: >-
+      Secrets Manager ARN for Guest Assist session HMAC (rapid-cortex/{stage}/guest-assist/session-secret).
+      Empty keeps the plaintext GuestAssistSessionSecret path only.
   RapidIqHunterApiKeySecretArn:
     Type: String
     Default: "arn:aws:secretsmanager:us-east-1:158961537080:secret:rapid-cortex/rapid-iq/hunter-api-key-LXEwMX"
@@ -249,10 +257,13 @@ Parameters:
       stacks do not fail on a removed CloudFormation parameter. Leave empty.
   HttpApiCorsAllowedOrigins:
     Type: String
-    Default: "*"
+    # SEC-CORS-001 fix: default to known production origins instead of *.
+    # deploy.sh still enforces the env var for staging/prod; this default is the safe
+    # fallback for ad-hoc dev deploys that don't source env-api-dev.sh.
+    Default: "https://app.rapidcortex.us,https://www.rapidcortex.us,https://rapidcortex.us,https://report.rapidcortex.us"
     Description: >-
-      Comma-separated browser origins for the HttpApi CORS AllowOrigins list. Use * for local/dev.
-      For staging/production set explicitly, e.g. https://www.rapidcortex.us,https://www.example.org
+      Comma-separated browser origins for the HttpApi CORS AllowOrigins list.
+      For local dev add http://localhost:3000 via HTTP_API_CORS_ORIGINS env var — never commit wildcard.
   GoogleCloudProjectId:
     Type: String
     Default: ""
@@ -953,6 +964,47 @@ Parameters:
     Default: "false"
     AllowedValues: ["true", "false"]
     Description: Nested iQ Analytics stack. Keep false until reconciled with live routes.
+  # G03 — IoT Core AVL position ingestion stack.
+  # Set "true" once mobile app teams are ready to adopt the MQTT ingestion path.
+  # LocationHttpFunction HTTP path continues to work regardless of this flag.
+  IncludeAppSamAvlNestedStack:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      When true, deploys IoT Core AVL ingestion infrastructure (AvlDeviceStateTable,
+      AvlIotTopicRule, AvlPositionIngestFunction) and wires AVL_DEVICE_STATE_TABLE
+      into the location stack for stale-unit detection.
+  # G08 — NEXCORTIQ_GATEWAY_BUS cross-product EventBridge bus.
+  # Always deployed (true by default). The bus is cheap and powers Pre-Arrival iQ,
+  # NIBRS/NERIS scaffolding (approval-gated disabled rules), and future verticals.
+  IncludeAppSamEventBusNestedStack:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      When true (default), deploys the NEXCORTIQ_GATEWAY_BUS EventBridge bus for
+      cross-product event routing (Pre-Arrival iQ, future NIBRS/NERIS, verticals).
+
+  # G01 — AI Private API GW for cross-account Nex iQ CAD access.
+  # Set "true" only after the activation checklist in stack-app-sam-ai-private-api.yaml
+  # is complete and explicit human authorization has been given.
+  IncludeAppSamAiPrivateApiNestedStack:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      When true, deploys the AI Services Private REST API for cross-account access
+      by Nex iQ CAD (account 621957412915). Keep false until activation checklist
+      in stack-app-sam-ai-private-api.yaml is completed and human-authorized.
+  NexCortiQAiConsumerRoleArn:
+    Type: String
+    Default: "PENDING"
+    Description: >-
+      ARN of the NexCortiQAIServiceConsumer role in account 621957412915.
+      Set after Step 2 of the AI Private API activation checklist.
+      Example: arn:aws:iam::621957412915:role/NexCortiQAIServiceConsumer
+
   IncludeAppSamCommsIntelNestedStack:
     Type: String
     Default: "false"
@@ -981,6 +1033,12 @@ Conditions:
   HasAppSamNexiQSignalsNestedStack: !Equals [!Ref IncludeAppSamNexiQSignalsNestedStack, "true"]
   HasAppSamNexiQIntelNestedStack: !Equals [!Ref IncludeAppSamNexiQIntelNestedStack, "true"]
   HasAppSamIqAnalyticsNestedStack: !Equals [!Ref IncludeAppSamIqAnalyticsNestedStack, "true"]
+  # G03
+  HasAppSamAvlNestedStack: !Equals [!Ref IncludeAppSamAvlNestedStack, "true"]
+  # G08
+  HasAppSamEventBusNestedStack: !Equals [!Ref IncludeAppSamEventBusNestedStack, "true"]
+  # G01
+  HasAppSamAiPrivateApiNestedStack: !Equals [!Ref IncludeAppSamAiPrivateApiNestedStack, "true"]
   HasAppSamCommsIntelNestedStack: !Equals [!Ref IncludeAppSamCommsIntelNestedStack, "true"]
   HasAppSamPreArrivalNestedStack: !Equals [!Ref IncludeAppSamPreArrivalNestedStack, "true"]
   PilotTestFeaturesOn:
@@ -4635,6 +4693,54 @@ Resources:
             - !GetAtt DataLayerStack.Outputs.AgencyBillingConfigsTable
             - !Sub "${DynamoTableNamePrefix}-agency-billing-configs-${DeploymentStage}"
 
+  # G08 — NEXCORTIQ_GATEWAY_BUS cross-product EventBridge bus.
+  # Deployed by default (IncludeAppSamEventBusNestedStack=true).  Powers Pre-Arrival iQ,
+  # NIBRS/NERIS placeholder rules (approval-gated/disabled), and future verticals.
+  AppSamEventBusStack:
+    Condition: HasAppSamEventBusNestedStack
+    Type: AWS::CloudFormation::Stack
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks:
+            - W3005
+    Properties:
+      TimeoutInMinutes: 15
+      TemplateURL: nested/stack-app-sam-event-bus.yaml
+      Parameters:
+        DeploymentStage: !Ref DeploymentStage
+        AppName: !Ref AppName
+
+  # G03 — AVL IoT Core ingestion stack. Must deploy before AppSamLocationStack2
+  # so the AvlDeviceStateTableName output can be passed as a parameter.
+  AppSamAvlStack:
+    Condition: HasAppSamAvlNestedStack
+    Type: AWS::CloudFormation::Stack
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks:
+            - W3005
+    DependsOn: AppSam2Stack
+    Properties:
+      TimeoutInMinutes: 30
+      TemplateURL: nested/stack-app-sam-avl.yaml
+      Parameters:
+        DeploymentStage: !Ref DeploymentStage
+        AppName: !Ref AppName
+        AuditTable:
+          Fn::If:
+            - HasDataLayerNestedStack
+            - !GetAtt DataLayerStack.Outputs.AuditTable
+            - !Sub "${DynamoTableNamePrefix}-audit-${DeploymentStage}"
+        AgenciesTable:
+          Fn::If:
+            - HasDataLayerNestedStack
+            - !GetAtt DataLayerStack.Outputs.AgenciesTable
+            - !Sub "${DynamoTableNamePrefix}-agencies-${DeploymentStage}"
+        AlsTrackerName: !Sub "rc-tracker-${DeploymentStage}"
+        ManagedPolicyNamePrefix: !Ref AWS::StackName
+
   AppSamLocationStack2:
     Type: AWS::CloudFormation::Stack
     Metadata:
@@ -4666,6 +4772,12 @@ Resources:
             - !Sub "${DynamoTableNamePrefix}-agencies-${DeploymentStage}"
         ManagedPolicyNamePrefix: !Ref AWS::StackName
         ReuseExistingLocationAls: !Ref ReuseExistingLocationAls
+        # G03 — pass AVL device state table so LocationHttpFunction can call writeDeviceState().
+        # Empty string when AppSamAvlStack is not deployed; writes are safely skipped.
+        AvlDeviceStateTable: !If
+          - HasAppSamAvlNestedStack
+          - !GetAtt AppSamAvlStack.Outputs.AvlDeviceStateTableName
+          - ""
 
   AppSamVerticalAlertsStack2:
     Type: AWS::CloudFormation::Stack
@@ -4859,6 +4971,34 @@ Resources:
         CadEventBusName: !Ref CadEventBusName
         EnableCadEventRules: !Ref EnableCadEventRules
         CadSourceAccountId: !Ref CadSourceAccountId
+
+  # G01 — AI Private REST API for cross-account Nex iQ CAD access.
+  # Keep IncludeAppSamAiPrivateApiNestedStack=false until activation checklist is complete.
+  AppSamAiPrivateApiStack:
+    Condition: HasAppSamAiPrivateApiNestedStack
+    Type: AWS::CloudFormation::Stack
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks:
+            - W3005
+    DependsOn: AppSamStackV2
+    Properties:
+      TimeoutInMinutes: 30
+      TemplateURL: nested/stack-app-sam-ai-private-api.yaml
+      Parameters:
+        DeploymentStage: !Ref DeploymentStage
+        AppName: !Ref AppName
+        NexCortiQAiConsumerRoleArn: !Ref NexCortiQAiConsumerRoleArn
+        # Wire these after the activation checklist is completed.
+        # Pass the ARN of each AI Lambda from AppSamStack outputs.
+        # The ARNs are empty-default in the nested stack so it deploys safely
+        # without Lambda ARNs during pre-activation testing.
+        AiTriageFunctionArn: ""
+        AiSopFunctionArn: ""
+        AiTranslationFunctionArn: ""
+        AiTranscriptionFunctionArn: ""
+        AiVisionFunctionArn: ""
 
   AppSamPhysicalSecurityStack5:
     Type: AWS::CloudFormation::Stack
@@ -5239,3 +5379,40 @@ Outputs:
   DeploymentStage:
     Description: Deployment stage
     Value: !Ref DeploymentStage
+  # G03 — AVL IoT Core outputs (only when stack is enabled).
+  AvlIotEndpointAts:
+    Description: IoT Core ATS data endpoint for MQTT-over-WebSocket (mobile units).
+    Value: !If
+      - HasAppSamAvlNestedStack
+      - !GetAtt AppSamAvlStack.Outputs.AvlIotEndpointAts
+      - "NOT_DEPLOYED"
+  AvlDeviceStateTableName:
+    Description: AVL device state DynamoDB table name (stale-unit detection).
+    Value: !If
+      - HasAppSamAvlNestedStack
+      - !GetAtt AppSamAvlStack.Outputs.AvlDeviceStateTableName
+      - "NOT_DEPLOYED"
+  AvlIotPublishPolicyName:
+    Description: IoT Core policy name to attach to MQTT device certificates.
+    Value: !If
+      - HasAppSamAvlNestedStack
+      - !GetAtt AppSamAvlStack.Outputs.AvlIotPublishPolicyName
+      - "NOT_DEPLOYED"
+
+  # G01 — AI Private API outputs (only when stack is enabled).
+  AiPrivateApiEndpoint:
+    Description: >-
+      Invoke URL for the AI Services Private REST API (account 621957412915 cross-account access).
+      Only populated when IncludeAppSamAiPrivateApiNestedStack=true.
+    Value: !If
+      - HasAppSamAiPrivateApiNestedStack
+      - !GetAtt AppSamAiPrivateApiStack.Outputs.AiPrivateApiEndpoint
+      - "NOT_DEPLOYED"
+  AiPrivateApiArn:
+    Description: >-
+      Execute-API ARN for the AI Private API. Use in the NexCortiQAIServiceConsumer
+      IAM policy in account 621957412915.
+    Value: !If
+      - HasAppSamAiPrivateApiNestedStack
+      - !GetAtt AppSamAiPrivateApiStack.Outputs.AiPrivateApiArn
+      - "NOT_DEPLOYED"

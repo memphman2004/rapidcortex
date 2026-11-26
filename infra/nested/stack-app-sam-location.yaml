@@ -28,6 +28,20 @@ Parameters:
   ManagedPolicyNamePrefix:
     Type: String
     Default: rapid-cortex
+  # G12 — WebSocket table + endpoint for geofence alert push.
+  # Empty strings disable push; LocationGeofenceEventFunction skips WS calls safely.
+  WebsocketConnectionsTable:
+    Type: String
+    Default: ""
+    Description: >-
+      DynamoDB table holding active WebSocket connections (from AppSamStackV2).
+      Passed from parent stack output WebSocketConnectionsTableName.
+  WebsocketApiEndpoint:
+    Type: String
+    Default: ""
+    Description: >-
+      HTTPS management endpoint for API Gateway WebSocket (no wss:// prefix).
+      Passed from parent stack output WebSocketApiEndpoint.
   ReuseExistingLocationAls:
     Type: String
     Default: "false"
@@ -36,10 +50,34 @@ Parameters:
       When true, skip creating retained ALS maps/places/routes/geofences/tracker
       (AlreadyExists after nested-stack rollback). Still creates the Cognito
       identity pool, IAM map roles, and tracker consumer.
+  # G03 — AVL device state table from stack-app-sam-avl.yaml output.
+  # Leave empty when the AVL stack has not yet been deployed; writes are skipped.
+  AvlDeviceStateTable:
+    Type: String
+    Default: ""
+    Description: >
+      DynamoDB table name for AVL device state (rc-avl-device-state-{stage}).
+      Passed from AppSamAvlStack output once deployed.
+
+  # G11 — HERE Storage index: set "true" after first successful deploy to avoid AlreadyExists.
+  ReuseExistingStoragePlaceIndex:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >
+      When true, skip creating rc-places-storage-{stage} (HERE/Storage) which is
+      retained after first deploy. Set to "true" on subsequent stack updates.
 
 Conditions:
   HasHttpApiJwtAuthorizer: !Not [!Equals [!Ref HttpApiJwtAuthorizerId, ""]]
   CreateLocationAls: !Equals [!Ref ReuseExistingLocationAls, "false"]
+  # G11 — independent of CreateLocationAls so it can be re-used without recreating all ALS resources.
+  CreateStoragePlaceIndex: !Equals [!Ref ReuseExistingStoragePlaceIndex, "false"]
+  # G03 — gates IAM statement so an empty Resource list never reaches IAM.
+  HasAvlDeviceStateTable: !Not [!Equals [!Ref AvlDeviceStateTable, ""]]
+  # G12 — gates WS-related IAM statements when params are empty.
+  HasWebsocketConnectionsTable: !Not [!Equals [!Ref WebsocketConnectionsTable, ""]]
+  HasWebsocketApiEndpoint: !Not [!Equals [!Ref WebsocketApiEndpoint, ""]]
 
 Globals:
   Function:
@@ -55,6 +93,12 @@ Globals:
         ENABLE_MAP_HOSPITALS: "true"
         ENABLE_MAP_EDUCATION: "true"
         ALS_PLACE_INDEX_NAME: !Sub "rc-places-${DeploymentStage}"
+        # G11 — HERE/Storage index used for incident address geocoding where results are
+        # persisted to DynamoDB. Esri/SingleUse index (ALS_PLACE_INDEX_NAME) is for
+        # real-time display only and must never have its results stored.
+        ALS_STORAGE_PLACE_INDEX_NAME: !Sub "rc-places-storage-${DeploymentStage}"
+        # G03 — empty string disables writeDeviceState() calls when AVL stack is not deployed.
+        AVL_DEVICE_STATE_TABLE: !Ref AvlDeviceStateTable
         ALS_ROUTE_CALCULATOR_NAME: !Sub "rc-routes-${DeploymentStage}"
         ALS_GEOFENCE_COLLECTION_NAME: !Sub "rc-geofences-${DeploymentStage}"
         ALS_TRACKER_NAME: !Sub "rc-tracker-${DeploymentStage}"
@@ -63,6 +107,9 @@ Globals:
         COGNITO_USER_POOL_ID: !Ref ImportedCognitoUserPoolId
         COGNITO_CLIENT_ID: !Ref ImportedCognitoWebClientId
         COGNITO_REGION: !Ref AWS::Region
+        # G12 — allow geofence handler to push WS alerts.  Empty = push skipped.
+        WEBSOCKET_CONNECTIONS_TABLE: !Ref WebsocketConnectionsTable
+        WEBSOCKET_API_ENDPOINT: !Ref WebsocketApiEndpoint
 
 Resources:
   RCLocationMap:
@@ -120,8 +167,26 @@ Resources:
       IndexName: !Sub "rc-places-${DeploymentStage}"
       DataSource: Esri
       DataSourceConfiguration:
+        # SingleUse: results MUST NOT be stored in DynamoDB or any persistent store.
+        # Use only for real-time address display (autocomplete, reverse-geocode for map pins).
+        # For incident address geocoding (stored to DynamoDB), use RCStoragePlaceIndex below.
         IntendedUse: SingleUse
-      Description: !Sub "RC geocoding and address search (${DeploymentStage})"
+      Description: !Sub "RC real-time address display — Esri/SingleUse, do not store (${DeploymentStage})"
+
+  # G11 — HERE/Storage index for incident address geocoding where results are persisted.
+  # Esri's SingleUse license prohibits storing geocoded results; HERE Storage permits it.
+  # Lambdas read the index name from ALS_STORAGE_PLACE_INDEX_NAME env var.
+  RCStoragePlaceIndex:
+    Type: AWS::Location::PlaceIndex
+    Condition: CreateStoragePlaceIndex
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      IndexName: !Sub "rc-places-storage-${DeploymentStage}"
+      DataSource: Here
+      DataSourceConfiguration:
+        IntendedUse: Storage
+      Description: !Sub "RC incident address geocoding — HERE/Storage, results may be persisted (${DeploymentStage})"
 
   RCRouteCalculator:
     Type: AWS::Location::RouteCalculator
@@ -292,6 +357,40 @@ Resources:
               - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AuditTable}/index/*"
               - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AgenciesTable}"
               - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AgenciesTable}/index/*"
+          # G03 — AvlDeviceStateTable write permission for writeDeviceState() calls.
+          # Statement-level !If so an empty table name never produces Resource: []
+          # (follows IAM NoValue rule — no AWS::NoValue inside Resource list).
+          - !If
+            - HasAvlDeviceStateTable
+            - Sid: AvlDeviceStateAccess
+              Effect: Allow
+              Action:
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource:
+                - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AvlDeviceStateTable}"
+            - !Ref AWS::NoValue
+          # G12 — WebSocket connections table read + API Gateway Management API for geofence alerts.
+          # Statement-level !If when WebsocketConnectionsTable is empty.
+          - !If
+            - HasWebsocketConnectionsTable
+            - Sid: GeofenceAlertWsAccess
+              Effect: Allow
+              Action:
+                - dynamodb:Query
+              Resource:
+                - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${WebsocketConnectionsTable}"
+                - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${WebsocketConnectionsTable}/index/*"
+            - !Ref AWS::NoValue
+          - !If
+            - HasWebsocketApiEndpoint
+            - Sid: GeofenceAlertWsPush
+              Effect: Allow
+              Action:
+                - execute-api:ManageConnections
+              Resource:
+                - !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:*/@connections/*"
+            - !Ref AWS::NoValue
           - Sid: AmazonLocationService
             Effect: Allow
             Action:
@@ -310,6 +409,8 @@ Resources:
               - geo:BatchGetDevicePosition
             Resource:
               - !Sub "arn:${AWS::Partition}:geo:${AWS::Region}:${AWS::AccountId}:place-index/rc-places-${DeploymentStage}"
+              # G11 — HERE/Storage index ARN; always present (retained after first deploy).
+              - !Sub "arn:${AWS::Partition}:geo:${AWS::Region}:${AWS::AccountId}:place-index/rc-places-storage-${DeploymentStage}"
               - !Sub "arn:${AWS::Partition}:geo:${AWS::Region}:${AWS::AccountId}:route-calculator/rc-routes-${DeploymentStage}"
               - !Sub "arn:${AWS::Partition}:geo:${AWS::Region}:${AWS::AccountId}:geofence-collection/rc-geofences-${DeploymentStage}"
               - !Sub "arn:${AWS::Partition}:geo:${AWS::Region}:${AWS::AccountId}:tracker/rc-tracker-${DeploymentStage}"
@@ -402,6 +503,102 @@ Resources:
       Principal: events.amazonaws.com
       SourceArn: !GetAtt RCGeofenceEventRule.Arn
 
+  # ── G13 — CloudWatch alarms for the Location service ──────────────────────
+  AlarmLocationHttpErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "nexcortiq-location-http-errors-${DeploymentStage}"
+      AlarmDescription: >-
+        LocationHttpFunction error rate > 1% over 5 minutes.
+        Investigate geocoding, routing, or tracker failures.
+      Metrics:
+        - Id: errors
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Errors
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref LocationHttpFunction
+            Period: 300
+            Stat: Sum
+          ReturnData: false
+        - Id: invocations
+          MetricStat:
+            Metric:
+              Namespace: AWS/Lambda
+              MetricName: Invocations
+              Dimensions:
+                - Name: FunctionName
+                  Value: !Ref LocationHttpFunction
+            Period: 300
+            Stat: Sum
+          ReturnData: false
+        - Id: errorRate
+          Expression: "IF(invocations > 0, errors / invocations * 100, 0)"
+          ReturnData: true
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 1
+      EvaluationPeriods: 1
+      TreatMissingData: notBreaching
+
+  AlarmLocationGeofenceErrors:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "nexcortiq-location-geofence-errors-${DeploymentStage}"
+      AlarmDescription: >-
+        LocationGeofenceEventFunction invocation errors — geofence alerts may not
+        be reaching dispatcher dashboards.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref LocationGeofenceEventFunction
+      Period: 60
+      Statistic: Sum
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      EvaluationPeriods: 2
+      TreatMissingData: notBreaching
+
+  AlarmLocationTrackerThrottle:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "nexcortiq-location-tracker-throttle-${DeploymentStage}"
+      AlarmDescription: >-
+        LocationHttpFunction throttles > 0 — tracker/AVL position updates may be
+        dropped.  Increase reserved concurrency or investigate upstream burst.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref LocationHttpFunction
+      Period: 60
+      Statistic: Sum
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      EvaluationPeriods: 3
+      TreatMissingData: notBreaching
+
+  AlarmGeofenceEventBridgeFailures:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "nexcortiq-location-geofence-eb-failures-${DeploymentStage}"
+      AlarmDescription: >-
+        ALS → EventBridge → LocationGeofenceEventFunction failed invocations.
+        Geofence enter/exit events are not reaching the handler.
+      Namespace: AWS/Events
+      MetricName: FailedInvocations
+      Dimensions:
+        - Name: RuleName
+          Value: !Ref RCGeofenceEventRule
+      Period: 60
+      Statistic: Sum
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      EvaluationPeriods: 2
+      TreatMissingData: notBreaching
+
 Outputs:
   MapName:
     Value: !Sub "rc-map-here-${DeploymentStage}"
@@ -415,6 +612,11 @@ Outputs:
     Value: !Sub "rc-places-${DeploymentStage}"
     Export:
       Name: !Sub "${AWS::StackName}-PlaceIndexName"
+  # G11 — HERE/Storage index; always export even when ReuseExistingStoragePlaceIndex=true.
+  StoragePlaceIndexName:
+    Value: !Sub "rc-places-storage-${DeploymentStage}"
+    Export:
+      Name: !Sub "${AWS::StackName}-StoragePlaceIndexName"
   RouteCalculatorName:
     Value: !Sub "rc-routes-${DeploymentStage}"
     Export:

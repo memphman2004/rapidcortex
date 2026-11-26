@@ -8,6 +8,7 @@ const {
   revokeIfActiveMock,
   appendPingIfActiveMock,
   auditCreateMock,
+  incidentGetMock,
 } = vi.hoisted(() => ({
   putMock: vi.fn(),
   getMock: vi.fn(),
@@ -15,6 +16,7 @@ const {
   revokeIfActiveMock: vi.fn(),
   appendPingIfActiveMock: vi.fn(),
   auditCreateMock: vi.fn(),
+  incidentGetMock: vi.fn(),
 }));
 
 vi.mock("../repositories/pinpointLinkRepository.js", () => ({
@@ -34,7 +36,9 @@ vi.mock("../repositories/auditRepository.js", () => ({
 }));
 
 vi.mock("../repositories/incidentRepository.js", () => ({
-  IncidentRepository: class {},
+  IncidentRepository: class {
+    get = incidentGetMock;
+  },
 }));
 
 vi.mock("../lib/incidentReadAccess.js", () => ({
@@ -82,6 +86,8 @@ describe("Pinpoint public response privacy", () => {
     revokeIfActiveMock.mockReset();
     appendPingIfActiveMock.mockReset();
     auditCreateMock.mockReset();
+    incidentGetMock.mockReset();
+    incidentGetMock.mockResolvedValue({ incidentId: "inc_secret", agencyId: "agency-secret", status: "active" });
     env.enablePinpoint = true;
     env.pinpointLinksTable = "pinpoint-links-table";
   });

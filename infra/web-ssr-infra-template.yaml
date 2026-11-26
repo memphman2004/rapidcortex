@@ -173,7 +173,13 @@ Parameters:
     Type: String
     Default: ""
     NoEcho: true
-    Description: HMAC secret for QR Guest Assist WebSocket sessions. Empty keeps staff chat on the mock path.
+    Description: >-
+      HMAC secret for QR Guest Assist WebSocket sessions (NoEcho fallback). Prefer
+      GuestAssistSessionSecretArn (ECS Secrets injection) — never commit the value.
+  GuestAssistSessionSecretArn:
+    Type: String
+    Default: ""
+    Description: Secrets Manager ARN for Guest Assist session HMAC (injected as ECS secret).
   WebSocketUrl:
     Type: String
     Default: ""
@@ -275,6 +281,14 @@ Conditions:
   HasGrantWriterFunctionArn: !Not [!Equals [!Ref GrantWriterFunctionArn, ""]]
   HasAnthropicApiKeySecretArn: !Not [!Equals [!Ref AnthropicApiKeySecretArn, ""]]
   HasGuestAssistSessionSecret: !Not [!Equals [!Ref GuestAssistSessionSecret, ""]]
+  HasGuestAssistSessionSecretArn: !Not [!Equals [!Ref GuestAssistSessionSecretArn, ""]]
+  # Prefer Secrets Manager injection; only fall back to NoEcho env when ARN is empty.
+  HasGuestAssistSessionSecretEnvFallback: !And
+    - !Not [!Equals [!Ref GuestAssistSessionSecret, ""]]
+    - !Equals [!Ref GuestAssistSessionSecretArn, ""]
+  HasAnyEcsSecret: !Or
+    - !Condition HasAnthropicApiKeySecretArn
+    - !Condition HasGuestAssistSessionSecretArn
   HasWebSocketUrl: !Not [!Equals [!Ref WebSocketUrl, ""]]
   HasSalesEnablementStage: !Not [!Equals [!Ref SalesEnablementStage, ""]]
   ManageRoute53AliasRecords:
@@ -487,6 +501,18 @@ Resources:
                   Action:
                     - secretsmanager:GetSecretValue
                   Resource: !Ref AnthropicApiKeySecretArn
+          - !Ref AWS::NoValue
+        - !If
+          - HasGuestAssistSessionSecretArn
+          - PolicyName: GuestAssistSecretForEcs
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Sid: GuestAssistSecretRead
+                  Effect: Allow
+                  Action:
+                    - secretsmanager:GetSecretValue
+                  Resource: !Ref GuestAssistSessionSecretArn
           - !Ref AWS::NoValue
 
   EcsTaskRole:
@@ -714,7 +740,7 @@ Resources:
             - Name: NEXT_PUBLIC_AUTH_PROXY
               Value: "1"
             - !If
-              - HasGuestAssistSessionSecret
+              - HasGuestAssistSessionSecretEnvFallback
               - Name: GUEST_ASSIST_SESSION_SECRET
                 Value: !Ref GuestAssistSessionSecret
               - !Ref AWS::NoValue
@@ -749,9 +775,17 @@ Resources:
                 Value: !Sub rapid-cortex-free-tier-registrations-${SalesEnablementStage}
               - !Ref AWS::NoValue
           Secrets: !If
-            - HasAnthropicApiKeySecretArn
-            - - Name: ANTHROPIC_API_KEY
-                ValueFrom: !Ref AnthropicApiKeySecretArn
+            - HasAnyEcsSecret
+            - - !If
+                - HasAnthropicApiKeySecretArn
+                - Name: ANTHROPIC_API_KEY
+                  ValueFrom: !Ref AnthropicApiKeySecretArn
+                - !Ref AWS::NoValue
+              - !If
+                - HasGuestAssistSessionSecretArn
+                - Name: GUEST_ASSIST_SESSION_SECRET
+                  ValueFrom: !Ref GuestAssistSessionSecretArn
+                - !Ref AWS::NoValue
             - !Ref AWS::NoValue
           HealthCheck:
             Command:

@@ -414,6 +414,11 @@ export function VideoAssistPanel({
             {session.streamStartedAt ? (
               <span className="text-[10px] text-slate-500">Stream started {new Date(session.streamStartedAt).toLocaleTimeString()}</span>
             ) : null}
+            <span className="text-[10px] text-slate-500" data-testid="video-assist-consent-state">
+              {session.consentAt
+                ? `Caller consent: camera yes · microphone ${session.consentAudio ? "yes" : "no"}`
+                : "Caller consent: not yet given"}
+            </span>
           </div>
           {smsFailureDetail ? (
             <p className="text-[11px] text-rose-400" role="alert">

@@ -40,6 +40,10 @@ type Props = {
   /** RC super admin — show and toggle every catalog SKU across all verticals. */
   manageAllAddons?: boolean;
   featureFlags?: Record<string, boolean>;
+  /** Back link above the grid. Null hides it. Defaults to the RC agencies list. */
+  backLink?: { href: string; label: string } | null;
+  /** Where monthly-invoice links point. Defaults to the RC finance portal. */
+  invoicesHref?: string;
 };
 
 type FilterMode = "all" | "active" | "available";
@@ -147,6 +151,8 @@ function invoiceNumberFromRecord(invoice: Record<string, unknown> | null | undef
   return typeof n === "string" ? n : undefined;
 }
 
+const DEFAULT_BACK_LINK = { href: "/rc-admin/agencies", label: "← All agencies" } as const;
+
 export function AgencyFeaturesClient({
   tenantId,
   agencyName,
@@ -154,6 +160,8 @@ export function AgencyFeaturesClient({
   vertical = "core",
   manageAllAddons = false,
   featureFlags = {},
+  backLink = DEFAULT_BACK_LINK,
+  invoicesHref = "/rc-admin/automated-invoices",
 }: Props) {
   const { data, isLoading, error, refetch, isFetching } = useAddonEntitlements(tenantId);
   const { data: invoiceData } = useCurrentInvoice(tenantId);
@@ -638,13 +646,15 @@ export function AgencyFeaturesClient({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <Link
-          href="/rc-admin/agencies"
-          className="hover:opacity-90"
-          style={{ color: "var(--role-accent)" }}
-        >
-          ← All agencies
-        </Link>
+        {backLink ? (
+          <Link
+            href={backLink.href}
+            className="hover:opacity-90"
+            style={{ color: "var(--role-accent)" }}
+          >
+            {backLink.label}
+          </Link>
+        ) : null}
         {vertical ? <VerticalBadge vertical={vertical} size="xs" /> : null}
         <span
           className="rounded-full px-3 py-1"
@@ -698,7 +708,7 @@ export function AgencyFeaturesClient({
             ) : null}
           </p>
           <Link
-            href="/rc-admin/automated-invoices"
+            href={invoicesHref}
             className="mt-2 inline-block underline hover:opacity-90"
             style={{ color: "var(--role-accent)" }}
           >
@@ -726,7 +736,7 @@ export function AgencyFeaturesClient({
           </ul>
         )}
         <Link
-          href="/rc-admin/automated-invoices"
+          href={invoicesHref}
           className="mt-3 inline-block text-sm underline hover:opacity-90"
           style={{ color: "var(--role-accent)" }}
         >

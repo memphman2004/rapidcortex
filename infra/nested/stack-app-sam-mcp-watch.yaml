@@ -173,34 +173,52 @@ Resources:
   McpWatchFunctionUrl:
     Type: AWS::Lambda::Url
     Properties:
-      AuthType: NONE
+      # SEC-INFRA-001 fix: AWS_IAM requires SigV4 on every request to this URL.
+      # CloudFront OAC (McpWatchOac) handles SigV4 signing from the CDN origin.
+      # Direct calls without valid SigV4 credentials are rejected by Lambda — not just the app layer.
+      AuthType: AWS_IAM
       InvokeMode: BUFFERED
       TargetFunctionArn: !GetAtt McpWatchFunction.Arn
       Cors:
         AllowCredentials: false
         AllowOrigins:
-          - "*"
+          - !Ref McpPublicBaseUrl
         AllowHeaders:
-          - "*"
+          - "authorization"
+          - "content-type"
+          - "mcp-session-id"
+          - "mcp-protocol-version"
         AllowMethods:
-          - "*"
-        MaxAge: 86400
+          - GET
+          - POST
+          - DELETE
+        MaxAge: 300
 
-  McpWatchFunctionUrlPermission:
+  # OAC tells CloudFront to SigV4-sign requests to the Lambda Function URL origin.
+  # Required when AuthType is AWS_IAM. Conditional — only created when CloudFront is deployed.
+  McpWatchOac:
+    Type: AWS::CloudFront::OriginAccessControl
+    Condition: CreateMcpCloudFront
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${ManagedPolicyNamePrefix}-mcp-watch-oac-${DeploymentStage}"
+        Description: !Sub "OAC for MCP Watch Lambda Function URL — SigV4 (${DeploymentStage})"
+        OriginAccessControlOriginType: lambda
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # Permit CloudFront (via OAC) to invoke the Lambda Function URL.
+  # Principal cloudfront.amazonaws.com + SourceArn scoped to this distribution only —
+  # no other CloudFront distribution can invoke this function.
+  McpWatchCloudFrontUrlPermission:
     Type: AWS::Lambda::Permission
+    Condition: CreateMcpCloudFront
     Properties:
       Action: lambda:InvokeFunctionUrl
       FunctionName: !Ref McpWatchFunction
-      Principal: "*"
-      FunctionUrlAuthType: NONE
-
-  # Required for AuthType NONE — InvokeFunctionUrl alone returns AccessDeniedException.
-  McpWatchFunctionInvokePermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      Action: lambda:InvokeFunction
-      FunctionName: !Ref McpWatchFunction
-      Principal: "*"
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${McpWatchDistribution}"
+      FunctionUrlAuthType: AWS_IAM
 
 
   # CloudFront → Function URL (HTTPS mcp.nexcortiq.us). Origin domain strips https:// and trailing slash.
@@ -224,6 +242,8 @@ Resources:
             DomainName: !Select
               - 2
               - !Split ["/", !GetAtt McpWatchFunctionUrl.FunctionUrl]
+            # OAC signs every request with SigV4 — required because AuthType is AWS_IAM.
+            OriginAccessControlId: !GetAtt McpWatchOac.Id
             CustomOriginConfig:
               HTTPSPort: 443
               OriginProtocolPolicy: https-only

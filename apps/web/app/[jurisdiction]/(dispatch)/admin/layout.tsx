@@ -10,6 +10,7 @@ import { resolvePsapRole } from "@/lib/dashboards/psap-role-nav";
 import { isRcInternalOperator } from "rapid-cortex-shared/tenancy/principal";
 import { RC_PLATFORM_COMMAND_PATHS } from "@/lib/platform-command-nav";
 import {
+  isAgencyAddonsUiEnabled,
   isDeceptionShieldUiEnabled,
   isDispatcherWellnessUiEnabled,
   isNg911AssistEnabled,
@@ -34,6 +35,7 @@ const tabs = [
   { path: "/admin/users", label: "Users" },
   { path: "/admin/audit", label: "Audit log" },
   { path: "/admin/billing", label: "Billing" },
+  { path: "/admin/add-ons", label: "Add-ons", feature: "agencyAddons" as const },
   { path: "/admin/protocols", label: "Protocols" },
   { path: "/admin/protocols/sop", label: "SOP docs", feature: "sop" as const },
   { path: "/admin/qa/templates", label: "QA templates", feature: "qa" as const },
@@ -74,6 +76,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       return (t.rolesOnly as readonly string[]).includes(r);
     }
     if (!("feature" in t)) return true;
+    if (t.feature === "agencyAddons") return isAgencyAddonsUiEnabled();
     if (t.feature === "qa") return isQaScoringEnabled();
     if (t.feature === "sop") return isSopProtocolEnabled();
     if (t.feature === "triage") return isNonEmergencyTriageEnabled();

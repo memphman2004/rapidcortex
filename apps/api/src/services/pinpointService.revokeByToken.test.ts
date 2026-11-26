@@ -7,6 +7,7 @@ const {
   revokeIfActiveMock,
   appendPingIfActiveMock,
   auditCreateMock,
+  incidentGetMock,
 } = vi.hoisted(() => ({
   putMock: vi.fn(),
   getMock: vi.fn(),
@@ -14,6 +15,7 @@ const {
   revokeIfActiveMock: vi.fn(),
   appendPingIfActiveMock: vi.fn(),
   auditCreateMock: vi.fn(),
+  incidentGetMock: vi.fn(),
 }));
 
 vi.mock("../repositories/pinpointLinkRepository.js", () => ({
@@ -33,7 +35,9 @@ vi.mock("../repositories/auditRepository.js", () => ({
 }));
 
 vi.mock("../repositories/incidentRepository.js", () => ({
-  IncidentRepository: class {},
+  IncidentRepository: class {
+    get = incidentGetMock;
+  },
 }));
 
 vi.mock("../lib/incidentReadAccess.js", () => ({
@@ -61,7 +65,8 @@ const BASE_ROW = {
   status: "active" as const,
   createdAt: "2026-10-14T11:00:00.000Z",
   updatedAt: "2026-10-14T11:00:00.000Z",
-  expiresAt: "2026-10-14T13:00:00.000Z",
+  // Far-future so capture-path tests do not rot as the wall clock passes a fixed date.
+  expiresAt: "2099-10-14T13:00:00.000Z",
   pings: [] as Array<{ capturedAt: string; lat: number; lng: number }>,
   callerPhoneE164: "+15551234567",
   channel: "browser" as const,
@@ -79,6 +84,8 @@ describe("PinpointService.revokeByToken + capture after revoke", () => {
     revokeIfActiveMock.mockReset();
     appendPingIfActiveMock.mockReset();
     auditCreateMock.mockReset();
+    incidentGetMock.mockReset();
+    incidentGetMock.mockResolvedValue({ incidentId: "inc_1", agencyId: "agency-a", status: "in_progress" });
     putMock.mockImplementation(async (item: unknown) => item);
     auditCreateMock.mockResolvedValue(undefined);
     env.enablePinpoint = true;
@@ -187,6 +194,71 @@ describe("PinpointService.revokeByToken + capture after revoke", () => {
       svc.captureLocation(TOKEN, { lat: 1, lng: 2, accuracyM: 15 }),
     ).rejects.toThrow("SESSION_EXPIRED");
     expect(appendPingIfActiveMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["completed", "archived"])(
+    "stops accepting GPS and revokes the link when the incident is %s",
+    async (status) => {
+      incidentGetMock.mockResolvedValue({ incidentId: "inc_1", agencyId: "agency-a", status });
+      getByTokenHashMock.mockResolvedValue({ ...BASE_ROW, status: "active", pings: [] });
+      revokeIfActiveMock.mockResolvedValue("revoked");
+      const svc = new PinpointService();
+      await expect(
+        svc.captureLocation(TOKEN, { lat: 1, lng: 2, accuracyM: 15 }),
+      ).rejects.toThrow("SESSION_REVOKED");
+      expect(appendPingIfActiveMock).not.toHaveBeenCalled();
+      expect(revokeIfActiveMock).toHaveBeenCalledWith(
+        "ppl_1",
+        expect.objectContaining({ revokedReason: "incident_closed", revokedBy: "system:incident-closed" }),
+      );
+      expect(auditCreateMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agencyId: "agency-a",
+          incidentId: "inc_1",
+          details: expect.objectContaining({ reason: "incident_closed", actorRole: "system" }),
+        }),
+      );
+    },
+  );
+
+  it("does not offer sharing for a link whose incident is already closed", async () => {
+    incidentGetMock.mockResolvedValue({ incidentId: "inc_1", agencyId: "agency-a", status: "completed" });
+    getByTokenHashMock.mockResolvedValue({
+      ...BASE_ROW,
+      status: "active",
+      expiresAt: "2099-01-01T00:00:00.000Z",
+    });
+    revokeIfActiveMock.mockResolvedValue("revoked");
+    const svc = new PinpointService();
+    await expect(svc.getPublicByToken(TOKEN)).rejects.toThrow("SESSION_REVOKED");
+  });
+
+  it("keeps accepting GPS while the incident is open", async () => {
+    getByTokenHashMock.mockResolvedValue({ ...BASE_ROW, status: "active", pings: [] });
+    appendPingIfActiveMock.mockResolvedValue("accepted");
+    const svc = new PinpointService();
+    await expect(
+      svc.captureLocation(TOKEN, { lat: 1, lng: 2, accuracyM: 15 }),
+    ).resolves.toMatchObject({ sharingAllowed: true });
+    expect(revokeIfActiveMock).not.toHaveBeenCalled();
+  });
+
+  it("does not treat an incident from another agency as closed", async () => {
+    incidentGetMock.mockResolvedValue({ incidentId: "inc_1", agencyId: "agency-other", status: "completed" });
+    getByTokenHashMock.mockResolvedValue({ ...BASE_ROW, status: "active", pings: [] });
+    appendPingIfActiveMock.mockResolvedValue("accepted");
+    const svc = new PinpointService();
+    await svc.captureLocation(TOKEN, { lat: 1, lng: 2, accuracyM: 15 });
+    expect(revokeIfActiveMock).not.toHaveBeenCalled();
+  });
+
+  it("still accepts GPS when no incident record exists (QR intake before incident creation)", async () => {
+    incidentGetMock.mockResolvedValue(null);
+    getByTokenHashMock.mockResolvedValue({ ...BASE_ROW, status: "active", pings: [] });
+    appendPingIfActiveMock.mockResolvedValue("accepted");
+    const svc = new PinpointService();
+    await svc.captureLocation(TOKEN, { lat: 1, lng: 2, accuracyM: 15 });
+    expect(appendPingIfActiveMock).toHaveBeenCalled();
   });
 
   it("rejects rate-limited capture when conditional append fails", async () => {

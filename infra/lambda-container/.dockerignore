@@ -1,0 +1,8 @@
+**/node_modules
+**/.git
+**/.rapid-cortex-sam-build
+**/*.trash.*
+apps/web
+apps/marketing
+apps/*-mobile
+apps/desktop-*

@@ -11,6 +11,7 @@ import {
 import type { Incident, TranscriptSegment, UserContext } from "rapid-cortex-shared";
 import { AuthorizationService, AUDIT_EVENT_TYPES, type Permission } from "rapid-cortex-security";
 import { ACCOUNT_INACTIVE_MESSAGE, getUserContext, isUserAccountActive } from "../../lib/auth.js";
+import { requireResponder } from "../../middleware/requireProduct.js";
 import { withCorrelationHeaders } from "../../lib/correlation.js";
 import { env } from "../../lib/env.js";
 import { makeId } from "../../lib/ids.js";
@@ -126,6 +127,9 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     if (!isUserAccountActive(user)) {
       return withCorrelationHeaders(event, unauthorized(ACCOUNT_INACTIVE_MESSAGE));
     }
+    // G14 — product gate: Responder module must be licensed for Field Command.
+    const productGate = await requireResponder(event, user);
+    if (productGate) return withCorrelationHeaders(event, productGate);
 
     const method = event.requestContext.http.method.toUpperCase();
     const path = event.rawPath ?? "";

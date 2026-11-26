@@ -173,9 +173,10 @@ export function VisionCommandCenter({
 
   const selected = alerts.find((alert) => alert.eventId === focusAlertId) ?? openCritical[0] ?? alerts[0] ?? null;
 
+  const selectedEventId = selected?.eventId ?? null;
   useEffect(() => {
-    if (section === "alerts" && selected) markSceneAlertViewed(selected.eventId);
-  }, [section, selected]);
+    if (section === "alerts" && selectedEventId) markSceneAlertViewed(selectedEventId);
+  }, [section, selectedEventId]);
 
   async function dismiss(alert: AlertRow, reason: "false_positive" | "already_handled" | "other") {
     setActionError(null);
@@ -214,9 +215,14 @@ export function VisionCommandCenter({
   }
 
   function runTest() {
-    const alert = simulateCriticalSceneAlert();
-    if (reviewQueue) signalIqVisionNavAlert({ eventId: alert.eventId });
-    onSection("alerts");
+    try {
+      const alert = simulateCriticalSceneAlert();
+      if (reviewQueue) signalIqVisionNavAlert({ eventId: alert.eventId });
+      onSection("alerts");
+    } catch (err) {
+      console.error("[iq-vision] simulate critical scene failed", err);
+      setActionError("The labeled simulation could not start. Reload this page and try again.");
+    }
   }
 
   const selectedIncident = incidents.find((incident) => incident.incidentId === selectedIncidentId) ?? null;
@@ -340,7 +346,7 @@ export function VisionCommandCenter({
           <SceneIncidentDesk />
           <div className="max-w-2xl space-y-3 rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-sm text-slate-300">
             <p>Detection models are not validated for live public-safety decisions. Categories stay off until an agency enables a reviewed source.</p>
-            <p>Ring and Google Nest are not connected. Wyze stays disabled. A camera is never shown as live unless a stream is actually connected.</p>
+            <p>A camera is never shown as live unless a stream is actually connected.</p>
             <button type="button" onClick={runTest} className="rounded-md bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-600">
               Simulate critical scene alert
             </button>

@@ -106,10 +106,11 @@ export const env = {
   /** Optional Secrets Manager ARN for loading a dedicated webhook encryption passphrase. */
   externalApiEncryptionKeyArn: process.env.EXTERNAL_API_ENCRYPTION_KEY_ARN?.trim() ?? "",
   /**
-   * Dev/test fallback when `externalApiJwtSecretArn` is unset (never set in production templates).
-   * Prefer Secrets Manager in AWS.
+   * @deprecated SEC-EXTSECRET-001 — inline fallback removed. This field is kept for backwards
+   * compatibility only; it is no longer read by externalApiJwtSecret.ts.
+   * Do NOT use EXTERNAL_API_JWT_SECRET env var — set EXTERNAL_API_JWT_SECRET_ARN (Secrets Manager).
    */
-  externalApiJwtSecretInline: process.env.EXTERNAL_API_JWT_SECRET?.trim() ?? "",
+  externalApiJwtSecretInline: "",
   /** 32+ char key for encrypting webhook signing secrets at rest (or dev inline). */
   externalApiEncryptionKeyInline: process.env.EXTERNAL_API_ENCRYPTION_KEY?.trim() ?? "",
   /** Dry-run external calls (no outbound webhook HTTP). */
@@ -206,6 +207,12 @@ export const env = {
   /** Pre-Arrival iQ (Response iQ caller guidance + ETA). Default ON when unset. */
   enablePreArrivalIq: featureEnabled("ENABLE_PRE_ARRIVAL_IQ"),
   preArrivalSessionsTable: process.env.PRE_ARRIVAL_SESSIONS_TABLE?.trim() ?? "",
+  /**
+   * G15 — origination number used as the OriginationIdentity for Pinpoint opt-out checks.
+   * Defaults to the shared Pre-Arrival iQ number (+13198358230).
+   */
+  preArrivalSmsOriginationNumber:
+    process.env.PRE_ARRIVAL_SMS_ORIGINATION_NUMBER?.trim() || "+13198358230",
   preArrivalInstructionLibraryTable:
     process.env.PRE_ARRIVAL_INSTRUCTION_LIBRARY_TABLE?.trim() ?? "",
   protocolCompatibilityTable: process.env.PROTOCOL_COMPATIBILITY_TABLE?.trim() ?? "",
@@ -641,6 +648,8 @@ export const env = {
   enableRapidIq: featureEnabled("ENABLE_RAPID_IQ"),
   /** Civic-IQ → Claude NexiQ Signals ingest + dashboard panel. Default on when unset. */
   enableNexiqSignals: featureEnabled("ENABLE_NEXIQ_SIGNALS"),
+  /** S3 intake bucket → POST /api/signals bridge (Claude scheduled run). Default on when unset. */
+  enableNexiqSignalsS3Ingest: featureEnabled("ENABLE_NEXIQ_SIGNALS_S3_INGEST"),
   nexiqSignalsTable: process.env.NEXIQ_SIGNALS_TABLE?.trim() ?? "",
   /** NexiQ Signal Intelligence Pipeline (procurement signals → CRM). Default on when unset. */
   enableNexiQPipeline: featureEnabled("ENABLE_RAPID_IQ_PIPELINE"),
@@ -1024,6 +1033,14 @@ export const env = {
   get alsPlaceIndexName(): string {
     return process.env.ALS_PLACE_INDEX_NAME?.trim() ?? "";
   },
+  /**
+   * G11 — HERE/Storage index for incident address geocoding where results are
+   * persisted to DynamoDB. Falls back to alsPlaceIndexName if unset (safe for
+   * non-prod environments where the HERE index may not exist yet).
+   */
+  get alsStoragePlaceIndexName(): string {
+    return process.env.ALS_STORAGE_PLACE_INDEX_NAME?.trim() || process.env.ALS_PLACE_INDEX_NAME?.trim() || "";
+  },
   get alsRouteCalculatorName(): string {
     return process.env.ALS_ROUTE_CALCULATOR_NAME?.trim() ?? "";
   },
@@ -1032,6 +1049,14 @@ export const env = {
   },
   get alsTrackerName(): string {
     return process.env.ALS_TRACKER_NAME?.trim() ?? "";
+  },
+  /**
+   * G03 — AVL device state table (rc-avl-device-state-{stage}).
+   * Tracks per-device last-seen/connection status for stale-unit detection.
+   * Empty string when the AVL stack has not been deployed yet (write is skipped).
+   */
+  get avlDeviceStateTable(): string {
+    return process.env.AVL_DEVICE_STATE_TABLE?.trim() ?? "";
   },
   /**
    * Default ON (mock) when unset so local/CI never call ALS. Deployed stacks set false.
@@ -1048,6 +1073,16 @@ export const env = {
   loadoutApiKeysTable: process.env.LOADOUT_API_KEYS_TABLE?.trim() ?? "",
   loadoutUsageTable: process.env.LOADOUT_USAGE_TABLE?.trim() ?? "",
   loadoutInvoicesTable: process.env.LOADOUT_INVOICES_TABLE?.trim() ?? "",
+
+  // ── G08 — NEXCORTIQ_GATEWAY_BUS ─────────────────────────────────────────────
+  /**
+   * Cross-product EventBridge bus name.  Set by AppSamEventBusStack output GatewayBusName.
+   * Empty string when the event bus stack has not been deployed yet; callers should
+   * skip PutEvents rather than throw when this is empty.
+   */
+  get nexcortiqGatewayBusName(): string {
+    return process.env.NEXCORTIQ_GATEWAY_BUS?.trim() ?? "";
+  },
 
   // ── Live Assist ─────────────────────────────────────────────────────────────
   /** Default ON when unset — operational flags default on. */

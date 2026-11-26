@@ -22,6 +22,24 @@ Parameters:
   HttpApiJwtAuthorizerId:
     Type: String
     Default: ""
+  # G06 — Cross-account access for Nex iQ CAD (account 621957412915).
+  # The C2C Hub uses Cognito JWT auth (not IAM/SigV4).  For 621957412915 to call
+  # /api/c2c/* it must present a JWT from the shared User Pool (us-east-1_0z6tA6WBs).
+  # Activation checklist (before enabling cross-account CAD traffic):
+  #   1. Create a Cognito app client scoped to 621957412915 in the shared user pool.
+  #   2. Set CadAccountCognitoAppClientId to that app client ID.
+  #   3. Issue a service account with role=agencyadmin + the CAD agencyId to the CAD team.
+  #   4. The CAD account authenticates with that service account and obtains a JWT.
+  #   5. All C2C calls from 621957412915 must carry Authorization: Bearer <jwt>.
+  #   6. This account never makes outbound calls to 621957412915 (one-way boundary).
+  # Once activated, C2C inbound callbacks from partner CADs will carry agency-scoped JWTs.
+  CadAccountCognitoAppClientId:
+    Type: String
+    Default: ""
+    Description: >-
+      (G06) Cognito app client ID registered for Nex iQ CAD account (621957412915).
+      Empty = cross-account C2C not yet activated. Create via activation checklist
+      before enabling live CAD-to-CAD traffic from 621957412915.
   ImportedCognitoUserPoolId:
     Type: String
   ImportedCognitoWebClientId:
@@ -595,6 +613,52 @@ Resources:
           ReturnData: true
       ComparisonOperator: GreaterThanThreshold
       Threshold: 0
+      EvaluationPeriods: 1
+      TreatMissingData: notBreaching
+      AlarmActions: !If
+        - HasOpsAlertsTopic
+        - [!Ref OpsAlertsTopicArn]
+        - !Ref AWS::NoValue
+
+  # G24 — C2C outbound DLQ error-rate alarm (> 1% of sent messages end up in DLQ).
+  # Uses metric math: dlqSent / outboundSent * 100 > 1.
+  # Complements the presence alarm (AlarmC2cDlq) which fires on any DLQ message.
+  AlarmC2cOutboundDlqErrorRate:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ManagedPolicyNamePrefix}-c2c-outbound-dlq-error-rate-${DeploymentStage}"
+      AlarmDescription: >-
+        C2C outbound DLQ error rate > 1% over 5 minutes.
+        More than 1 in 100 outbound CAD-to-CAD messages is failing.
+        Investigate partner CAD connectivity and adapter errors.
+      Metrics:
+        - Id: dlqSent
+          MetricStat:
+            Metric:
+              Namespace: AWS/SQS
+              MetricName: NumberOfMessagesSent
+              Dimensions:
+                - Name: QueueName
+                  Value: !GetAtt C2COutboundDlq.QueueName
+            Period: 300
+            Stat: Sum
+          ReturnData: false
+        - Id: outboundSent
+          MetricStat:
+            Metric:
+              Namespace: AWS/SQS
+              MetricName: NumberOfMessagesSent
+              Dimensions:
+                - Name: QueueName
+                  Value: !GetAtt C2COutboundQueue.QueueName
+            Period: 300
+            Stat: Sum
+          ReturnData: false
+        - Id: errorRate
+          Expression: "IF(outboundSent > 0, dlqSent / outboundSent * 100, 0)"
+          ReturnData: true
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 1
       EvaluationPeriods: 1
       TreatMissingData: notBreaching
       AlarmActions: !If

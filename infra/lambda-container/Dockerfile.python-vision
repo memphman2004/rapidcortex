@@ -1,0 +1,13 @@
+# Opt-in image for Rapid Vision Python workers (OpenCV, NumPy, amazon-transcribe).
+# Native wheels need the Lambda base image's glibc — do not build these as ZIP without --use-container.
+#
+#   docker build --platform linux/amd64 -f infra/lambda-container/Dockerfile.python-vision \
+#     --build-arg WORKER_DIR=apps/api/src/rapid-vision/transcript-worker -t rapid-vision-worker:local .
+FROM public.ecr.aws/lambda/python:3.11
+
+ARG WORKER_DIR
+COPY ${WORKER_DIR}/requirements.txt ${LAMBDA_TASK_ROOT}/requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+COPY ${WORKER_DIR}/ ${LAMBDA_TASK_ROOT}/
+
+CMD ["lambda_function.handler"]

@@ -1,0 +1,25 @@
+# Opt-in Lambda container image for NexCort iQ Node functions that cannot fit the 250 MB ZIP+layer limit.
+# Not used by default — see README.md. Build context: repo root, after `npm run build -w rapid-cortex-api`
+# and `rc_prepare_api_vendor_for_sam` (vendor-packs resolved).
+#
+#   docker build --platform linux/amd64 -f infra/lambda-container/Dockerfile.node -t rapid-cortex-lambda:local .
+#
+# Architecture MUST match the function in SAM (Node ZIPs are arm64/x86 per template; vision worker is x86_64).
+FROM public.ecr.aws/lambda/nodejs:20 AS runtime
+
+WORKDIR ${LAMBDA_TASK_ROOT}
+
+# Production dependencies only; lockfile-exact so image content is reproducible.
+COPY apps/api/package.json apps/api/package-lock.json ./
+COPY apps/api/vendor-packs ./vendor-packs
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+
+COPY apps/api/dist ./dist
+COPY apps/api/assets ./assets
+
+# jose (JWT verification) must resolve at image build time — fail the build, not the first request.
+RUN node -e "require('jose'); require('rapid-cortex-shared')"
+
+# The real handler is set per function via SAM `ImageConfig.Command`. Exec-form CMD does not expand
+# build args, so this default only keeps the image runnable for local smoke tests.
+CMD ["dist/handlers/health.handler"]

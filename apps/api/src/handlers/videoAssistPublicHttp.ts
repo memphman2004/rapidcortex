@@ -27,6 +27,8 @@ function mapErr(e: unknown) {
   if (msg === "SESSION_CANCELED" || msg === "SESSION_ENDED")
     return jsonStatus({ error: "session_closed" }, 409);
   if (msg === "FORBIDDEN_SIGNAL") return badRequest("Invalid signal");
+  if (msg === "CONSENT_REQUIRED") return jsonStatus({ error: "consent_required" }, 403);
+  if (msg === "AUDIO_CONSENT_REQUIRED") return jsonStatus({ error: "audio_consent_required" }, 403);
   return serverError();
 }
 

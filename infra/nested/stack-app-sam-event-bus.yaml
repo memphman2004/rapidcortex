@@ -1,0 +1,183 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  NexCort iQ — NEXCORTIQ_GATEWAY_BUS cross-product EventBridge bus.
+  Provides the shared event backbone for incident.created, dispatch.unit_assigned,
+  pre-arrival.session.created, and cross-product alert events.  Used by Pre-Arrival iQ,
+  NIBRS/NERIS scaffolding (G09), AVL, and future product verticals.
+  RULE 12: This stack never creates rules that publish events back to account 621957412915
+  without explicit authorization.
+
+Parameters:
+  DeploymentStage:
+    Type: String
+    AllowedValues: [dev, staging, prod, pilot]
+  AppName:
+    Type: String
+    Default: rapid-cortex
+  # G08 — Downstream targets injected by parent stack.  Empty = rule not wired yet.
+  PreArrivalTriggerFunctionArn:
+    Type: String
+    Default: ""
+    Description: >-
+      ARN of the Pre-Arrival iQ trigger Lambda (fires on incident.created).
+      Empty = rule disabled; set once the function is deployed.
+  NibrsSubmissionFunctionArn:
+    Type: String
+    Default: ""
+    Description: >-
+      (G25 — approval-gated) ARN of NIBRS submission Lambda.
+      Remains empty until NIBRS pipeline is authorized and built.
+  NerisFemaFunctionArn:
+    Type: String
+    Default: ""
+    Description: >-
+      (G26 — approval-gated) ARN of NERIS/FEMA Lambda.
+      Remains empty until NERIS pipeline is authorized and built.
+
+Conditions:
+  HasPreArrivalTrigger: !Not [!Equals [!Ref PreArrivalTriggerFunctionArn, ""]]
+  HasNibrsSubmission: !Not [!Equals [!Ref NibrsSubmissionFunctionArn, ""]]
+  HasNerisFema: !Not [!Equals [!Ref NerisFemaFunctionArn, ""]]
+
+Resources:
+  # ── NEXCORTIQ_GATEWAY_BUS ──────────────────────────────────────────────────
+  NexcortiqGatewayBus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: !Sub "nexcortiq-gateway-bus-${DeploymentStage}"
+
+  # Explicit deny policy: RULE 12 — no events leave to account 621957412915
+  # via this bus.  Any cross-account publish rules must be authorized explicitly.
+  NexcortiqGatewayBusPolicy:
+    Type: AWS::Events::EventBusPolicy
+    Properties:
+      EventBusName: !Ref NexcortiqGatewayBus
+      StatementId: DenyPublishToOtherAccounts
+      Statement:
+        Effect: Deny
+        Principal: "*"
+        Action: events:PutEvents
+        Resource: !GetAtt NexcortiqGatewayBus.Arn
+        Condition:
+          StringNotEquals:
+            aws:PrincipalAccount: !Ref AWS::AccountId
+
+  # ── Pre-Arrival iQ trigger rule ────────────────────────────────────────────
+  PreArrivalIncidentCreatedRule:
+    Type: AWS::Events::Rule
+    Condition: HasPreArrivalTrigger
+    Properties:
+      Name: !Sub "nexcortiq-pre-arrival-incident-created-${DeploymentStage}"
+      Description: >-
+        Fires Pre-Arrival iQ SMS trigger when incident.created is published on the gateway bus.
+        Dispatches caller-tracking SMS to the caller ANI without CAD involvement.
+      EventBusName: !Ref NexcortiqGatewayBus
+      EventPattern:
+        source:
+          - nexcortiq.incidents
+        detail-type:
+          - incident.created
+      State: ENABLED
+      Targets:
+        - Arn: !Ref PreArrivalTriggerFunctionArn
+          Id: PreArrivalTriggerTarget
+
+  PreArrivalIncidentCreatedPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasPreArrivalTrigger
+    Properties:
+      FunctionName: !Ref PreArrivalTriggerFunctionArn
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt PreArrivalIncidentCreatedRule.Arn
+
+  # ── NIBRS submission rule (G25 — approval-gated, disabled until authorized) ─
+  # Rule exists but stays DISABLED until the NIBRS pipeline passes legal/agency review.
+  NibrsSubmissionRule:
+    Type: AWS::Events::Rule
+    Condition: HasNibrsSubmission
+    Properties:
+      Name: !Sub "nexcortiq-nibrs-submission-${DeploymentStage}"
+      Description: >-
+        G25 — NIBRS submission trigger. DISABLED until NIBRS pipeline is authorized.
+        Approval required: agency signed NIBRS data-sharing addendum + RC compliance review.
+      EventBusName: !Ref NexcortiqGatewayBus
+      EventPattern:
+        source:
+          - nexcortiq.incidents
+        detail-type:
+          - incident.closed
+      State: DISABLED
+      Targets:
+        - Arn: !Ref NibrsSubmissionFunctionArn
+          Id: NibrsSubmissionTarget
+
+  NibrsSubmissionPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasNibrsSubmission
+    Properties:
+      FunctionName: !Ref NibrsSubmissionFunctionArn
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt NibrsSubmissionRule.Arn
+
+  # ── NERIS/FEMA rule (G26 — approval-gated, disabled until authorized) ──────
+  NerisFemaRule:
+    Type: AWS::Events::Rule
+    Condition: HasNerisFema
+    Properties:
+      Name: !Sub "nexcortiq-neris-fema-${DeploymentStage}"
+      Description: >-
+        G26 — NERIS/FEMA submission trigger. DISABLED until NERIS pipeline is authorized.
+        Approval required: FEMA data-sharing MOU + RC compliance review.
+      EventBusName: !Ref NexcortiqGatewayBus
+      EventPattern:
+        source:
+          - nexcortiq.incidents
+        detail-type:
+          - incident.closed
+      State: DISABLED
+      Targets:
+        - Arn: !Ref NerisFemaFunctionArn
+          Id: NerisFemaTarget
+
+  NerisFemaPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasNerisFema
+    Properties:
+      FunctionName: !Ref NerisFemaFunctionArn
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt NerisFemaRule.Arn
+
+  # ── CloudWatch alarms ──────────────────────────────────────────────────────
+  AlarmGatewayBusFailedInvocations:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "nexcortiq-gateway-bus-failed-invocations-${DeploymentStage}"
+      AlarmDescription: >-
+        EventBridge gateway bus target invocation failures (rule → Lambda).
+        Investigate if Pre-Arrival SMS or other downstream targets are misfiring.
+      Namespace: AWS/Events
+      MetricName: FailedInvocations
+      Dimensions:
+        - Name: EventBusName
+          Value: !Ref NexcortiqGatewayBus
+      Period: 300
+      Statistic: Sum
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      EvaluationPeriods: 1
+      TreatMissingData: notBreaching
+
+Outputs:
+  GatewayBusName:
+    Description: NEXCORTIQ_GATEWAY_BUS name — pass as env var to Lambdas publishing cross-product events.
+    Value: !Ref NexcortiqGatewayBus
+    Export:
+      Name: !Sub "${AWS::StackName}-GatewayBusName"
+  GatewayBusArn:
+    Description: ARN of the cross-product EventBridge bus.
+    Value: !GetAtt NexcortiqGatewayBus.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-GatewayBusArn"

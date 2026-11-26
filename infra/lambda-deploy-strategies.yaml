@@ -1,0 +1,294 @@
+# NexCort iQ — Lambda packaging strategy registry
+# Source of truth for ZIP_LAYERED / ZIP_BUNDLED / CONTAINER_IMAGE (candidates).
+# Consumed by scripts/lib/lambda-deploy-strategy.sh and scripts/check-lambda-package-limits.py.
+#
+# ZIP_BUNDLED: full node_modules in the function ZIP (no NodeDepsLayer).
+# ZIP_LAYERED: lean ZIP; deps only via NodeDepsLayer — never duplicate node_modules.
+# CONTAINER_IMAGE: opt-in ECR image (scaffold only; do not mass-migrate).
+#
+# IMPORTANT: SAM_LEAN_BUILD must be unset for ZIP_BUNDLED (never set to "0" —
+# Makefile treats any non-empty value as lean).
+
+version: 1
+updated: "2026-11-25"
+
+defaults:
+  # Global lean is no longer allowed; strategy owns lean vs bundle.
+  forbid_global_sam_lean_build: true
+  zip_limit_bytes: 262144000
+  zip_warn_bytes: 209715200
+
+# SAM build artifact directory name substrings that MUST bundle node_modules
+# even when a parent env accidentally exports SAM_LEAN_BUILD=1.
+bundled_artifact_path_substrings:
+  - AppSamStackV2
+  - AppSam2Stack
+  - AppSamHospital2Stack
+  - AppSamTransitStack
+  - AppSamRcsStack
+  - AppSamRealtimeStack
+  - AppSamNg911Stack
+  - AppSamCallAssistStack
+  - AppSamFeaturesStack
+  - AppSamCadStack
+  - AppSamCadBridgeStack
+  - AppSamCadMeshStack
+  - AppSamQrStack
+  - AppSamTranslateStack
+  - AppSamSopIntelStack
+  - AppSamGrantsStack
+  - AppSamGisStack
+  - AppSamLocationStack
+  - AppSamLoadoutStack
+  - AppSamMilestoneStack
+  - AppSamPhysicalSecurityStack
+  - AppSamCommsIntelStack
+  - AppSamNexiqIntelStack
+  - AppSamC2cStack
+  - AppSamRmsStack
+  - AppSamMcpWatchStack
+
+stacks:
+  # --- ZIP_BUNDLED (no NodeDepsLayer in template) ---
+  AppSamStackV2:
+    template: stack-app-sam.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+    notes: "Primary incidents/CAD/auth APIs. Lean build caused jose ImportModuleError."
+
+  AppSam2Stack:
+    template: stack-app-sam-2.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+    notes: "Language/analytics/comms. No layer; must bundle deps."
+
+  AppSamHospital2Stack:
+    template: stack-app-sam-2-hospital.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamTransitStack:
+    template: stack-app-sam-transit.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamRcsStack2:
+    template: stack-app-sam-2-rcs.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamRealtimeStack:
+    template: stack-app-sam-2-realtime.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamNg911Stack:
+    template: stack-app-sam-2-ng911.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamDeceptionStack:
+    template: stack-app-sam-2-deception.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamBillingStack:
+    template: stack-app-sam-2-billing.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamCallAssistStack2:
+    template: stack-app-sam-call-assist.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamFeaturesStack:
+    template: stack-app-sam-features.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamCadStack:
+    template: stack-app-sam-cad.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamCadBridgeStack2:
+    template: stack-app-sam-cad-bridge.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamCadMeshStack:
+    template: stack-app-sam-cad-mesh.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamQrStack:
+    template: stack-app-sam-qr.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+    notes: >
+      Template has no NodeDepsLayer. Live functions had orphan sam5-api-deps layer;
+      reconciled by stripping orphan layers and shipping ZIP_BUNDLED. Promoting back
+      to ZIP_LAYERED requires declaring a layer in stack-app-sam-qr.yaml first.
+
+  AppSamTranslateStack:
+    template: stack-app-sam-translate.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamSopIntelStack:
+    template: stack-app-sam-sop-intel.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamGrantsStack:
+    template: stack-app-sam-grants.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamGisStack:
+    template: stack-app-sam-gis.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamLocationStack:
+    template: stack-app-sam-location.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamLoadoutStack:
+    template: stack-app-sam-loadout.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamMilestoneStack:
+    template: stack-app-sam-milestone.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamPhysicalSecurityStack:
+    template: stack-app-sam-physical-security.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamCommsIntelStack:
+    template: stack-app-sam-comms-intel.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamNexiqIntelStack:
+    template: stack-app-sam-nexiq-intel.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamC2cStack:
+    template: stack-app-sam-c2c.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamRmsStack:
+    template: stack-app-sam-rms.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  AppSamMcpWatchStack:
+    template: stack-app-sam-mcp-watch.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+
+  # --- ZIP_LAYERED (NodeDepsLayer in template) ---
+  AppSam3Stack:
+    template: stack-app-sam-3.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+    notes: "jose via NodeDepsLayer; lean function ZIP only."
+
+  AppSam4Stack:
+    template: stack-app-sam-4.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  AppSam5Stack:
+    template: stack-app-sam-5.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+    notes: "Owns rapid-cortex-sam5-api-deps-* layer."
+
+  AppSam6Stack:
+    template: stack-app-sam-6.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+    container_candidate: true
+    notes: "Rapid Vision / heavy deps — CONTAINER_IMAGE candidate later."
+
+  AppSamEscalationStack:
+    template: stack-app-sam-escalation.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  AppSamFieldStack:
+    template: stack-app-sam-field.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  AppSamLiveAssistStack:
+    template: stack-app-sam-live-assist.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  AppSamRapidIqStack:
+    template: stack-app-sam-rapid-iq.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  AppSamRapidIqPipelineStack:
+    template: stack-app-sam-rapid-iq-pipeline.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  AppSamPreArrivalStack:
+    template: stack-app-sam-pre-arrival.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  AppSamVerticalAlertsStack2:
+    template: stack-app-sam-vertical-alerts.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  AppSamAnalyticsStack:
+    template: stack-app-sam-analytics.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  AppSamBusinessCardsStack:
+    template: stack-app-sam-business-cards.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  AppSamCleryActStack:
+    template: stack-app-sam-clery-act.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  AppSamNexiqSignalsStack:
+    template: stack-app-sam-nexiq-signals.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  AppSamLeadsCrmStack:
+    template: stack-app-sam-3-leads-crm.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  AppSamPsapCrmStack:
+    template: stack-app-sam-3-psap-crm.yaml
+    strategy: ZIP_LAYERED
+    requires_jose: true
+
+  # --- CONTAINER_IMAGE candidates (scaffold only; still ZIP_* until migrated) ---
+  VisionPythonWorkers:
+    parent_template: stack-app-sam-6.yaml
+    strategy: CONTAINER_IMAGE
+    status: candidate
+    notes: "OpenCV / Transcribe streaming — use infra/lambda-container scaffold when migrating."

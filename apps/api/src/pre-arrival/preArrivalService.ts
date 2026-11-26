@@ -17,6 +17,8 @@ import { env } from "../lib/env.js";
 import { AuditRepository } from "../repositories/auditRepository.js";
 import { IncidentRepository } from "../repositories/incidentRepository.js";
 import { preArrivalSessionStore } from "./session-store.js";
+import { checkAndRecordAniRateLimit } from "./ani-rate-limit.js";
+import { isPhoneOptedOut } from "./optout.js";
 import { sendPreArrivalSms } from "./sms.js";
 
 const auditRepo = new AuditRepository();
@@ -101,18 +103,38 @@ export class PreArrivalService {
     let smsOk = false;
     let smsProvider = "config";
     if (input.sendSms !== false) {
-      const sms = await sendPreArrivalSms({
-        phoneE164: input.callerPhoneE164,
-        message:
-          sessionMode === "STATUS_ONLY"
-            ? `Help has been dispatched. You can check response status here: ${publicUrl}`
-            : `Help is on the way. You can track the response and get guidance here: ${publicUrl}`,
-        agencyId: incident.agencyId,
-        incidentId,
-      });
-      smsOk = sms.ok;
-      smsProvider = sms.provider;
-      session.status = sms.ok ? "sms_sent" : "failed";
+      // G16 — per-ANI rate limit: max 1 SMS per phone per 5 minutes.  Fail-open.
+      const rateCheck = await checkAndRecordAniRateLimit(
+        input.callerPhoneE164,
+        env.preArrivalSessionsTable,
+        incident.agencyId,
+      );
+      if (!rateCheck.allowed) {
+        session.status = "rate_limited";
+        smsOk = false;
+        smsProvider = "rate_limited";
+      } else {
+        // G15 — opt-out check before sending.  Fail-open: errors permit the send.
+        const optedOut = await isPhoneOptedOut(input.callerPhoneE164);
+        if (optedOut) {
+          session.status = "opted_out";
+          smsOk = false;
+          smsProvider = "opted_out";
+        } else {
+          const sms = await sendPreArrivalSms({
+            phoneE164: input.callerPhoneE164,
+            message:
+              sessionMode === "STATUS_ONLY"
+                ? `Help has been dispatched. You can check response status here: ${publicUrl}`
+                : `Help is on the way. You can track the response and get guidance here: ${publicUrl}`,
+            agencyId: incident.agencyId,
+            incidentId,
+          });
+          smsOk = sms.ok;
+          smsProvider = sms.provider;
+          session.status = sms.ok ? "sms_sent" : "failed";
+        }
+      } // end rate limit check
     } else {
       session.status = "active";
       smsOk = true;

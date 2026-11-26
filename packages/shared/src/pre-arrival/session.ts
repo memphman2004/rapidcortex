@@ -18,6 +18,10 @@ export const preArrivalSessionStatusSchema = z.enum([
   "terminated",
   "ended",
   "failed",
+  // G15 — added 2026-11-25: session was not sent because the per-ANI rate limit was hit.
+  "rate_limited",
+  // G15 — added 2026-11-25: session was not sent because the caller ANI is on the opt-out list.
+  "opted_out",
 ]);
 export type PreArrivalSessionStatus = z.infer<typeof preArrivalSessionStatusSchema>;
 

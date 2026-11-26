@@ -23,6 +23,12 @@ export type VideoAssistDdbItem = {
   smsSentAt?: string | null;
   smsProviderRef?: string | null;
   consentAt?: string | null;
+  /** Camera consent recorded with consentAt. */
+  consentVideo?: boolean;
+  /** Separate microphone consent; audio is rejected server-side when false. */
+  consentAudio?: boolean;
+  /** Version of the consent notice the caller was shown. */
+  consentNoticeVersion?: string | null;
   openedAt?: string | null;
   streamStartedAt?: string | null;
   endedAt?: string | null;

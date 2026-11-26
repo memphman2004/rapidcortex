@@ -34,7 +34,8 @@ unset NEXT_PUBLIC_ENABLE_CAD_WRITEBACK
 # Live edge WAF is CloudFront via scripts/deploy-api-edge.sh.
 # export ENABLE_API_WAF=false
 
-# Guest Assist staff WebSocket HMAC — must match web ECS GUEST_ASSIST_SESSION_SECRET
-# export GUEST_ASSIST_SESSION_SECRET=
+# Guest Assist staff WebSocket HMAC — Secrets Manager ARN only (never commit the secret value).
+# export GUEST_ASSIST_SESSION_SECRET_ARN=arn:aws:secretsmanager:us-east-1:ACCOUNT:secret:rapid-cortex/dev/guest-assist/session-secret-XXXX
+# source scripts/lib/resolve-guest-assist-secret.sh
 
 echo "env-api-dev.example.sh is a template — copy to env-api-dev.sh and add account-specific ARNs."

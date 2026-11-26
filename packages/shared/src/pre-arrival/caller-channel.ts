@@ -49,6 +49,11 @@ export const callerChannelMessageSchema = z.object({
   s3Key: z.string().optional(),
   mediaStatus: z.enum(["pending", "ready"]).optional(),
   createdAt: z.string().min(20),
+  /**
+   * DynamoDB TTL (epoch seconds). Set on caller location messages so shared coordinates expire with the
+   * Pre-Arrival session instead of persisting indefinitely.
+   */
+  ttl: z.number().int().positive().optional(),
 });
 export type CallerChannelMessage = z.infer<typeof callerChannelMessageSchema>;
 

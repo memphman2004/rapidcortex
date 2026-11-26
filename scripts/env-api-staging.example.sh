@@ -85,8 +85,9 @@ export ENABLE_MAP_EDUCATION="${ENABLE_MAP_EDUCATION:-true}"
 # Shared account secrets (same ARNs as live). Isolation is Dynamo/S3/Cognito, not these keys.
 export OPENAI_API_KEY_SECRET_ARN="${OPENAI_API_KEY_SECRET_ARN:-arn:aws:secretsmanager:us-east-1:158961537080:secret:rapid-cortex/ai/openai-kqZQ3D}"
 export ANTHROPIC_API_KEY_SECRET_ARN="${ANTHROPIC_API_KEY_SECRET_ARN:-arn:aws:secretsmanager:us-east-1:158961537080:secret:rapid-cortex/ai/anthropic-fHk4y2}"
-# Guest Assist staff WebSocket HMAC — must match web ECS GUEST_ASSIST_SESSION_SECRET
-# export GUEST_ASSIST_SESSION_SECRET=
+# Guest Assist staff WebSocket HMAC — Secrets Manager ARN only (never commit the secret value).
+# export GUEST_ASSIST_SESSION_SECRET_ARN=arn:aws:secretsmanager:us-east-1:ACCOUNT:secret:rapid-cortex/staging/guest-assist/session-secret-XXXX
+# source scripts/lib/resolve-guest-assist-secret.sh
 export AZURE_SPEECH_KEY_SECRET_ARN="${AZURE_SPEECH_KEY_SECRET_ARN:-arn:aws:secretsmanager:us-east-1:158961537080:secret:rapid-cortex/multilingual/azure-keys-H28Jkj}"
 export AZURE_TRANSLATION_KEY_SECRET_ARN="${AZURE_TRANSLATION_KEY_SECRET_ARN:-arn:aws:secretsmanager:us-east-1:158961537080:secret:rapid-cortex/multilingual/azure-keys-H28Jkj}"
 export GOOGLE_CLOUD_PROJECT_ID="${GOOGLE_CLOUD_PROJECT_ID:-rapidcortex-prod}"
@@ -218,6 +219,8 @@ export ENABLE_RAPID_IQ=true
 export NEXT_PUBLIC_ENABLE_RAPID_IQ="${NEXT_PUBLIC_ENABLE_RAPID_IQ:-1}"
 export ENABLE_NEXIQ_SIGNALS=true
 export NEXT_PUBLIC_ENABLE_NEXIQ_SIGNALS="${NEXT_PUBLIC_ENABLE_NEXIQ_SIGNALS:-1}"
+# S3 intake bucket → POST /api/signals bridge for Claude scheduled runs (defaults ON when unset).
+export ENABLE_NEXIQ_SIGNALS_S3_INGEST=true
 export ENABLE_RAPID_IQ_PIPELINE=true
 export ENABLE_SALES_AUTOMATION=true
 export NEXT_PUBLIC_ENABLE_SALES_AUTOMATION="${NEXT_PUBLIC_ENABLE_SALES_AUTOMATION:-1}"

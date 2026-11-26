@@ -199,6 +199,10 @@ export function PreArrivalCallerChannel({ token }: { token: string }) {
           />
         </label>
       </div>
+      <p className="mt-2 text-[11px] leading-snug text-slate-500">
+        Share location sends your phone&apos;s current location to dispatch one time, after your phone asks for
+        permission. It does not keep tracking you. Photos and videos are optional and go only to dispatch.
+      </p>
       {error ? (
         <p className="mt-2 text-xs text-rose-300" role="alert">
           {error}

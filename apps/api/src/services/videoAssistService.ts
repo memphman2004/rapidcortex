@@ -72,6 +72,9 @@ function toDispatcher(item: VideoAssistDdbItem): VideoAssistDispatcherSession {
     updatedAt: item.updatedAt,
     smsSentAt: item.smsSentAt ?? null,
     consentAt: item.consentAt ?? null,
+    consentVideo: Boolean(item.consentAt) && item.consentVideo !== false,
+    consentAudio: Boolean(item.consentAt) && item.consentAudio === true,
+    consentNoticeVersion: item.consentNoticeVersion ?? null,
     openedAt: item.openedAt ?? null,
     streamStartedAt: item.streamStartedAt ?? null,
     endedAt: item.endedAt ?? null,
@@ -90,6 +93,19 @@ function assertLive(item: VideoAssistDdbItem): void {
   if (Date.parse(item.expiresAt) < now) throw new Error("SESSION_EXPIRED");
   if (item.canceledAt) throw new Error("SESSION_CANCELED");
   if (item.endedAt) throw new Error("SESSION_ENDED");
+}
+
+/**
+ * No media signaling (caller offer/ICE, dispatcher answer/ICE, stream start) until the caller has
+ * recorded explicit consent for this session. The caller page checkbox is not a control on its own.
+ */
+function assertConsented(item: VideoAssistDdbItem): void {
+  if (!item.consentAt || item.consentVideo === false) throw new Error("CONSENT_REQUIRED");
+}
+
+/** True when an SDP offer carries an active (non-zero port) audio media section. */
+export function sdpOffersAudio(sdp: string): boolean {
+  return /^m=audio\s+(?!0\s)/m.test(sdp);
 }
 
 export class VideoAssistService {
@@ -337,14 +353,25 @@ export class VideoAssistService {
     assertLive(item);
     const now = new Date().toISOString();
     const body: VideoAssistConsentBody = parsed.data;
+    // Microphone consent only counts when the agency allows audio for this session.
+    const consentAudio = item.allowMicrophone && body.consentAudio === true;
+    const consentNoticeVersion = body.noticeVersion ?? "unversioned";
     let next = append(item, {
       at: now,
       type: "consent.recorded",
-      meta: { client: body.client },
+      meta: {
+        client: body.client,
+        consentVideo: true,
+        consentAudio,
+        noticeVersion: consentNoticeVersion,
+      },
     });
     next = {
       ...next,
       consentAt: now,
+      consentVideo: true,
+      consentAudio,
+      consentNoticeVersion,
       status: advanceStatus(next.status as VideoAssistSessionStatus, "consent_pending"),
       updatedAt: now,
     };
@@ -355,7 +382,12 @@ export class VideoAssistService {
       incidentId: item.incidentId,
       actorId: "caller:consent",
       type: AUDIT_EVENT_TYPES.VIDEO_ASSIST_CONSENT,
-      details: { sessionId: item.sessionId },
+      details: {
+        sessionId: item.sessionId,
+        consentVideo: true,
+        consentAudio,
+        noticeVersion: consentNoticeVersion,
+      },
       createdAt: now,
       resourceType: "session",
       resourceId: item.sessionId,
@@ -371,6 +403,11 @@ export class VideoAssistService {
     const item = await repo.getByTokenHash(hashToken(token));
     if (!item) throw new Error("NOT_FOUND");
     assertLive(item);
+    if (sig.kind !== "caller-offer" && sig.kind !== "ice-caller") throw new Error("FORBIDDEN_SIGNAL");
+    assertConsented(item);
+    if (sig.kind === "caller-offer" && sdpOffersAudio(sig.sdp) && !item.consentAudio) {
+      throw new Error("AUDIO_CONSENT_REQUIRED");
+    }
     const now = new Date().toISOString();
     let next = { ...item, updatedAt: now };
     if (sig.kind === "caller-offer") {
@@ -402,6 +439,8 @@ export class VideoAssistService {
       throw new Error("NOT_FOUND");
     }
     assertLive(item);
+    if (sig.kind !== "dispatcher-answer" && sig.kind !== "ice-dispatcher") throw new Error("FORBIDDEN_SIGNAL");
+    assertConsented(item);
     const now = new Date().toISOString();
     if (sig.kind === "dispatcher-answer") {
       item = append(item, { at: now, type: "signal.dispatcher_answer", meta: { by: user.userId } });
@@ -462,6 +501,8 @@ export class VideoAssistService {
     if (!item || item.incidentId !== incidentId || item.agencyId !== incident.agencyId) {
       throw new Error("NOT_FOUND");
     }
+    assertLive(item);
+    assertConsented(item);
     const now = new Date().toISOString();
     item = append(item, { at: now, type: "stream.started", meta: { by: user.userId } });
     item = {

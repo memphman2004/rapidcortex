@@ -922,3 +922,12 @@ export function isMarketingDashboardEnabled(): boolean {
 export function isLiveAssistEnabled(): boolean {
   return isRapidVisionEnabled() && envFlag("NEXT_PUBLIC_ENABLE_LIVE_ASSIST");
 }
+
+/**
+ * Agency self-serve feature add-ons (`/{jurisdiction}/admin/add-ons`) — per-tenant
+ * entitlement toggles for agencyadmin / agencyit, scoped to their own agency.
+ * Default on when unset.
+ */
+export function isAgencyAddonsUiEnabled(): boolean {
+  return envFlag("NEXT_PUBLIC_ENABLE_AGENCY_ADDONS");
+}

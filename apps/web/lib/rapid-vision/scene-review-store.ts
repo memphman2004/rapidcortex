@@ -38,7 +38,11 @@ function readIds(key: string): string[] {
 
 function writeIds(key: string, ids: string[]) {
   if (typeof sessionStorage === "undefined") return;
-  sessionStorage.setItem(key, JSON.stringify(ids.slice(0, 200)));
+  try {
+    sessionStorage.setItem(key, JSON.stringify(ids.slice(0, 200)));
+  } catch {
+    /* Private / quota-limited storage must not crash the workspace. */
+  }
 }
 
 function emit() {
@@ -68,16 +72,28 @@ export function acknowledgeSceneAlert(eventId: string): void {
 export function markSceneAlertViewed(eventId: string): void {
   const id = eventId.trim();
   if (!id || isSceneAlertAcknowledged(id)) return;
-  const synthetic = listSyntheticSceneAlerts().map((alert) =>
-    alert.eventId === id && alert.review === "open" ? { ...alert, review: "viewed" as const } : alert,
-  );
+  const current = listSyntheticSceneAlerts();
+  let changed = false;
+  const synthetic = current.map((alert) => {
+    if (alert.eventId === id && alert.review === "open") {
+      changed = true;
+      return { ...alert, review: "viewed" as const };
+    }
+    return alert;
+  });
+  // No-op when already viewed — avoid emit loops that remount the alerts tab.
+  if (!changed) return;
   writeSynthetic(synthetic);
   emit();
 }
 
 function writeSynthetic(alerts: SyntheticSceneAlert[]) {
   if (typeof sessionStorage === "undefined") return;
-  sessionStorage.setItem(SYNTH_KEY, JSON.stringify(alerts.slice(0, 20)));
+  try {
+    sessionStorage.setItem(SYNTH_KEY, JSON.stringify(alerts.slice(0, 20)));
+  } catch {
+    /* Private / quota-limited storage must not crash the workspace. */
+  }
 }
 
 export function listSyntheticSceneAlerts(): SyntheticSceneAlert[] {

@@ -1,6 +1,7 @@
 import type { APIGatewayProxyHandlerV2 } from "aws-lambda";
 import { ApiGatewayManagementApiClient, PostToConnectionCommand } from "@aws-sdk/client-apigatewaymanagementapi";
 import { ACCOUNT_INACTIVE_MESSAGE, getUserContext, isUserAccountActive } from "../lib/auth.js";
+import { requireResponder } from "../middleware/requireProduct.js";
 import { env } from "../lib/env.js";
 import { resolveIncidentRead } from "../lib/incidentReadAccess.js";
 import {
@@ -29,6 +30,9 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     const user = await getUserContext(event);
     if (!user) return unauthorized();
     if (!isUserAccountActive(user)) return unauthorized(ACCOUNT_INACTIVE_MESSAGE);
+    // G14 — product gate: Responder module must be licensed.
+    const productGate = await requireResponder(event, user);
+    if (productGate) return productGate;
     if (!canAuthorizeAudio(user.role)) return forbidden();
 
     const incidentId = event.pathParameters?.incidentId ?? event.pathParameters?.id;

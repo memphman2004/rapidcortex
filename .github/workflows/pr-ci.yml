@@ -1,0 +1,81 @@
+name: PR CI
+
+# Audit remediation (30-day): run security/tenancy tests + secret scan + SAM/IAM gates
+# before merge. Deploy remains on CodeBuild — this workflow does not deploy.
+
+on:
+  pull_request:
+    branches: [main, master, develop]
+  push:
+    branches: [main, master, develop]
+  workflow_dispatch:
+
+concurrency:
+  group: pr-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets-and-iam:
+    name: Secret scan + IAM template gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Scan for committed secrets
+        run: node scripts/check-repo-secrets.mjs
+      - name: IAM NoValue Resource/Action check
+        run: python3 scripts/check-iam-novalue-resources.py
+      - name: IAM managed policy size headroom
+        run: python3 scripts/check-iam-managed-policy-sizes.py --headroom 512
+
+  security-tests:
+    name: Security + tenancy vitest
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install (workspaces)
+        run: npm ci --ignore-scripts
+      - name: Build security + shared packages
+        run: |
+          npm run build -w rapid-cortex-shared
+          npm run build -w rapid-cortex-security
+          rsync -a --delete packages/security/dist/ apps/api/node_modules/rapid-cortex-security/dist/ || true
+          rsync -a --delete packages/shared/dist/ apps/api/node_modules/rapid-cortex-shared/dist/ || true
+      - name: Role matrix + tenant addon scoping
+        run: |
+          npx vitest run packages/security/src/role-access-matrix-v2.test.ts
+          npx vitest run apps/api/src/services/tenantAddonService.test.ts apps/api/src/routes/admin/tenant-addons.test.ts
+      - name: API security suite
+        run: npx vitest run apps/api/src/__tests__/security
+
+  sam-validate:
+    name: SAM validate (critical nested stacks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/setup-sam@v2
+        with:
+          use-installer: true
+      - name: Validate nested templates (lint)
+        run: |
+          set -euo pipefail
+          for t in \
+            infra/nested/stack-data-layer.yaml \
+            infra/nested/stack-app-sam.yaml \
+            infra/nested/stack-app-sam-2.yaml \
+            infra/nested/stack-app-sam-2-realtime.yaml \
+            infra/nested/stack-app-sam-nexiq-signals.yaml \
+            infra/nested/stack-app-sam-6.yaml
+          do
+            echo "==> $t"
+            sam validate --lint --template-file "$t"
+          done

@@ -294,6 +294,33 @@ const nextConfig = {
     "rapid-cortex-security",
   ],
   serverExternalPackages: ["pdfkit"],
+  images: {
+    // SEC-DEP-005 mitigation: disable SVG optimization to prevent server-side code execution
+    // via crafted SVG payloads in the Next.js image optimization pipeline (GHSA-2464-fhr4-w9xw).
+    // Also prevents SSRF via /_next/image (GHSA-cjq9-62q9-8jv4) by limiting remotePatterns.
+    dangerouslyAllowSVG: false,
+    // Defense-in-depth: even if SVG somehow passes, sandbox the content-type policy.
+    contentSecurityPolicy: "default-src 'none'; script-src 'none'; sandbox;",
+    remotePatterns: [
+      // Agency + bizcard assets on S3 (us-east-1 regional and virtual-hosted styles)
+      {
+        protocol: "https",
+        hostname: "**.s3.us-east-1.amazonaws.com",
+      },
+      {
+        protocol: "https",
+        hostname: "**.s3.amazonaws.com",
+      },
+      // Production and marketing CDN
+      { protocol: "https", hostname: "rapidcortex.us" },
+      { protocol: "https", hostname: "www.rapidcortex.us" },
+      { protocol: "https", hostname: "app.rapidcortex.us" },
+      { protocol: "https", hostname: "report.rapidcortex.us" },
+      // YouTube embed thumbnails (already in imgSrc CSP above)
+      { protocol: "https", hostname: "img.youtube.com" },
+      { protocol: "https", hostname: "i.ytimg.com" },
+    ],
+  },
   async headers() {
     const csp = buildCspHeader(collectConnectOrigins());
     const strictTransportSecurity =

@@ -100,6 +100,8 @@ export async function postCallerChannel(sessionToken: string, body: unknown): Pr
           latitude: location.data.latitude,
           longitude: location.data.longitude,
           accuracyMeters: location.data.accuracyMeters,
+          // Caller coordinates are not kept past the session's own retention window.
+          ...(typeof session.ttl === "number" && session.ttl > 0 ? { ttl: session.ttl } : {}),
         }
       : {}),
   };

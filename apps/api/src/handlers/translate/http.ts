@@ -26,6 +26,7 @@ import { env } from "../../lib/env.js";
 import { assertAIGateFeature } from "../../lib/ai-gate-check.js";
 import { makeId } from "../../lib/ids.js";
 import { requireTranslateAddon } from "../../middleware/requireAddon.js";
+import { requireCore } from "../../middleware/requireProduct.js";
 import {
   badRequest,
   badRequestFromZod,
@@ -130,6 +131,9 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     if (!isUserAccountActive(user)) {
       return withCorrelationHeaders(event, unauthorized(ACCOUNT_INACTIVE_MESSAGE));
     }
+    // G14 — product gate: Core subscription required for RC Translate.
+    const productGate = await requireCore(event, user);
+    if (productGate) return withCorrelationHeaders(event, productGate);
 
     const method = event.requestContext.http?.method ?? "GET";
     const parts = rest(event.rawPath ?? "");

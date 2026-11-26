@@ -18,15 +18,22 @@ const ALLOWLIST_PATH_SUBSTRINGS = [
   "check-repo-secrets.mjs",
   "SECURITY_HARDENING_AUDIT.md",
   "CJIS_ALIGNMENT_NOTES.md",
+  // Doc comment shows PEM shape for Secrets Manager JSON — no private key material.
+  `apps${path.sep}mcp-watch${path.sep}src${path.sep}secrets${path.sep}jwt-signing-keys.ts`,
   // Redacted CloudTrail raw samples may still mention AKIA shape in docs about the pattern.
 ];
 
 const PATTERNS = [
-  // Allow AKIAXXXXXXXXXXXXXXXX-style redactions used in evidence packs.
-  { name: "AWS access key id", re: /\bAKIA(?!X{16})[0-9A-Z]{16}\b/ },
+  // Allow AKIAXXXXXXXXXXXXXXXX redactions and AWS docs example key AKIAIOSFODNN7EXAMPLE.
+  { name: "AWS access key id", re: /\bAKIA(?!X{16}|IOSFODNN7EXAMPLE)[0-9A-Z]{16}\b/ },
   { name: "Private key PEM", re: /-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
   { name: "GitHub PAT classic", re: /\bghp_[A-Za-z0-9]{20,}\b/ },
   { name: "Slack bot token", re: /\bxoxb-[0-9]+-[0-9]+-[A-Za-z0-9]+\b/ },
+  // Guest Assist HMAC must live in Secrets Manager — never assign a 64-hex literal in-repo.
+  {
+    name: "Guest Assist session secret literal",
+    re: /GUEST_ASSIST_SESSION_SECRET\s*=\s*["']?[0-9a-fA-F]{64}["']?/,
+  },
 ];
 
 function shouldSkip(file) {

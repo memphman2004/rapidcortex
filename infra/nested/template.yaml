@@ -143,7 +143,15 @@ Parameters:
     Type: String
     Default: ""
     NoEcho: true
-    Description: HMAC secret for QR Guest Assist WebSocket sessions. Empty keeps staff chat on the local mock path.
+    Description: >-
+      HMAC secret for QR Guest Assist WebSocket sessions (NoEcho; prefer loading from
+      GuestAssistSessionSecretArn at deploy time — never commit the value).
+  GuestAssistSessionSecretArn:
+    Type: String
+    Default: ""
+    Description: >-
+      Secrets Manager ARN for Guest Assist session HMAC (rapid-cortex/{stage}/guest-assist/session-secret).
+      Empty keeps the plaintext GuestAssistSessionSecret path only.
   ExistingRapidIqHttpIntegrationId:
     Type: String
     Default: ""

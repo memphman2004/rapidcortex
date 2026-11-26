@@ -70,12 +70,28 @@ function assertRead(user: UserContext): void {
   throw err;
 }
 
+/**
+ * RC platform roles may manage any tenant. Every other role (agencyadmin,
+ * agencyit, auditor, …) is pinned to the agencyId on their verified session —
+ * the tenantId in the path is never trusted on its own.
+ */
+const RC_PLATFORM_ROLES: ReadonlySet<string> = new Set(["rcsuperadmin", "rcadmin", "rcitadmin"]);
+
+function assertTenantScope(tenantId: string, actor: UserContext): void {
+  if (RC_PLATFORM_ROLES.has(actor.role)) return;
+  if (actor.agencyId && actor.agencyId === tenantId) return;
+  const err = new Error("FORBIDDEN");
+  (err as Error & { statusCode?: number }).statusCode = 403;
+  throw err;
+}
+
 export class TenantAddonService {
   async getEntitlementsAdmin(tenantId: string, actor: UserContext): Promise<{
     entitlements: TenantEntitlements;
     catalog: typeof ADDON_CATALOG;
   }> {
     assertRead(actor);
+    assertTenantScope(tenantId, actor);
     const entitlements = await entitlementsRepo.resolveForRead(tenantId, actor.email ?? actor.userId);
     return { entitlements, catalog: ADDON_CATALOG };
   }
@@ -102,6 +118,7 @@ export class TenantAddonService {
     userAgent?: string,
   ): Promise<{ entitlements: TenantEntitlements; invoiceDelta: AddonChangeEvent["invoiceImpact"] }> {
     assertPermission(actor, "billing.addons");
+    assertTenantScope(tenantId, actor);
     const def = getAddonByKey(body.addonKey);
     const current = await entitlementsRepo.getOrSeed(tenantId, actor.email ?? actor.userId);
     const agency = await agencies.get(tenantId);
@@ -186,6 +203,7 @@ export class TenantAddonService {
 
   async listAudit(tenantId: string, actor: UserContext, limit = 50) {
     assertRead(actor);
+    assertTenantScope(tenantId, actor);
     const items = await billingAudit.listForAgency(tenantId, limit);
     return items.filter((e) => e.eventType === "ADDON_CHANGE");
   }
@@ -198,6 +216,7 @@ export class TenantAddonService {
       (err as Error & { statusCode?: number }).statusCode = 403;
       throw err;
     }
+    assertTenantScope(tenantId, actor);
     return invoiceService.getCurrentOpenInvoice(tenantId);
   }
 }

@@ -1107,6 +1107,7 @@ export function getAgencyAdminNav(jurisdiction: string): RoleNav {
           { id: "subscription",  label: "Subscription",    href: `${j}/admin/billing`,      icon: "CreditCard" },
           { id: "invoices",      label: "Invoices",        href: `${j}/admin/billing/invoices`, icon: "Receipt" },
           { id: "automated-invoices", label: "Monthly invoices", href: `${j}/admin/billing/automated-invoices`, icon: "CalendarClock", feature: "automatedInvoices" },
+          { id: "feature-addons", label: "Feature Add-ons", href: `${j}/admin/add-ons`, icon: "Layers", feature: "agencyAddons" },
           { id: "loadout", label: "Loadout Portal", href: "/loadout/dashboard", icon: "Package", feature: "loadout" },
         ],
       },
@@ -1150,6 +1151,7 @@ export function getAgencyItNav(jurisdiction: string): RoleNav {
             icon: "BookOpen",
           },
           { id: "integrations",  label: "Integrations",    href: `${j}/admin/integrations`, icon: "Plug" },
+          { id: "feature-addons", label: "Feature Add-ons", href: `${j}/admin/add-ons`, icon: "Layers", feature: "agencyAddons" },
           {
             id: "gis",
             label: "GIS Layers",

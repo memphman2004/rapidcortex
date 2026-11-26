@@ -1,0 +1,409 @@
+openapi: "3.1.0"
+info:
+  title: NexCort iQ External API v1
+  description: >-
+    Programmatic API for integrators, agency software vendors, and partner systems.
+    Authentication uses OAuth 2.0 Client Credentials (POST /oauth/token).
+    All endpoints require an Authorization: Bearer <access_token> header
+    issued by the token endpoint.
+  version: "1.0.0"
+  contact:
+    name: NexCort iQ Developer Support
+    email: api@nexcortiq.us
+  x-agency: Scoped to a single agency.  All resources are isolated by agencyId derived from token claims.
+
+servers:
+  - url: https://app.rapidcortex.us/api/v1
+    description: Production
+  - url: https://app-staging.rapidcortex.us/api/v1
+    description: Staging (engineering)
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Auth
+    description: OAuth 2.0 token lifecycle
+  - name: Incidents
+    description: Incident create, read, and update
+  - name: Transcript
+    description: Real-time and batch call transcription
+  - name: AI
+    description: AI-powered incident summarization and translation
+  - name: Media
+    description: Media link SMS dispatch
+  - name: CAD
+    description: CAD export (requires CAD writeback feature flag)
+  - name: Reports
+    description: Usage metrics
+  - name: Audit
+    description: Audit log access
+
+paths:
+  /oauth/token:
+    post:
+      tags: [Auth]
+      summary: Issue an access token (client credentials)
+      description: >-
+        Returns a short-lived JWT access token (1 hour).  Rate limited to
+        10 requests per minute per client_id.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, client_id, client_secret]
+              properties:
+                grant_type:
+                  type: string
+                  enum: [client_credentials]
+                client_id:
+                  type: string
+                  description: Issued by NexCort iQ agency admin.
+                client_secret:
+                  type: string
+                  format: password
+      responses:
+        "200":
+          description: Access token issued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string, example: Bearer }
+                  expires_in: { type: integer, description: Seconds until expiry }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimit"
+
+  /incidents:
+    post:
+      tags: [Incidents]
+      summary: Create a new incident
+      description: Requires scope `incidents:write`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, source]
+              properties:
+                title:
+                  type: string
+                  maxLength: 500
+                source:
+                  type: string
+                  description: Originating system identifier
+                  example: "my-cam-platform"
+                metadata:
+                  type: object
+                  additionalProperties: true
+      responses:
+        "201":
+          description: Incident created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /incidents/{incidentId}:
+    get:
+      tags: [Incidents]
+      summary: Get an incident by ID
+      description: Requires scope `incidents:read`.
+      parameters:
+        - $ref: "#/components/parameters/IncidentId"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentResponse"
+          description: Incident found
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Incidents]
+      summary: Update an incident
+      description: Requires scope `incidents:write`.
+      parameters:
+        - $ref: "#/components/parameters/IncidentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum: [active, closed, hold]
+                notes:
+                  type: string
+      responses:
+        "200":
+          description: Incident updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IncidentResponse"
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /incidents/{incidentId}/transcript:
+    post:
+      tags: [Transcript]
+      summary: Submit a call transcript segment
+      description: Appends a transcript segment to the incident. Requires scope `incidents:write`.
+      parameters:
+        - $ref: "#/components/parameters/IncidentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  description: Transcript text segment
+                speakerLabel:
+                  type: string
+                  description: Speaker identifier (e.g. CALLER, DISPATCHER)
+                startMs:
+                  type: integer
+                  description: Start time in milliseconds from call start
+                endMs:
+                  type: integer
+      responses:
+        "201":
+          description: Segment appended
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /incidents/{incidentId}/summarize:
+    post:
+      tags: [AI]
+      summary: Generate AI summary for an incident
+      description: >-
+        Triggers Bedrock to generate a narrative summary from call transcript
+        and incident fields. Requires scope `incidents:write`.
+        Subject to AI gate configuration per agency.
+      parameters:
+        - $ref: "#/components/parameters/IncidentId"
+      responses:
+        "200":
+          description: Summary generated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  summary: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /incidents/{incidentId}/translate:
+    post:
+      tags: [AI]
+      summary: Translate incident transcript
+      description: Requires scope `incidents:write`.
+      parameters:
+        - $ref: "#/components/parameters/IncidentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetLanguage]
+              properties:
+                targetLanguage:
+                  type: string
+                  description: BCP-47 language code (e.g. es, fr, zh-CN)
+      responses:
+        "200":
+          description: Translation completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  translatedText: { type: string }
+                  detectedSourceLanguage: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /incidents/{incidentId}/media-link:
+    post:
+      tags: [Media]
+      summary: Send a media link SMS to a caller phone number
+      description: Requires scope `incidents:write`.
+      parameters:
+        - $ref: "#/components/parameters/IncidentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phoneE164, linkUrl]
+              properties:
+                phoneE164:
+                  type: string
+                  description: Destination phone number in E.164 format
+                  example: "+15551234567"
+                linkUrl:
+                  type: string
+                  format: uri
+      responses:
+        "200":
+          description: SMS dispatched
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /incidents/{incidentId}/cad-export:
+    post:
+      tags: [CAD]
+      summary: Push incident to partner CAD (requires CAD writeback feature flag)
+      description: >-
+        Requires scope `cad:write` AND the CAD writeback feature flag must be
+        explicitly enabled by RC for this agency (fail-closed by default).
+      parameters:
+        - $ref: "#/components/parameters/IncidentId"
+      responses:
+        "200":
+          description: Exported to CAD
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503":
+          description: CAD writeback not enabled for this agency
+
+  /reports/usage:
+    get:
+      tags: [Reports]
+      summary: Get API usage metrics for the current billing period
+      description: Requires scope `reports:read`.
+      responses:
+        "200":
+          description: Usage report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  clientId: { type: string }
+                  agencyId: { type: string }
+                  periodStart: { type: string, format: date }
+                  periodEnd: { type: string, format: date }
+                  calls: { type: integer }
+                  incidents: { type: integer }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /audit-logs:
+    get:
+      tags: [Audit]
+      summary: Retrieve agency audit log entries
+      description: Requires scope `audit:read`.
+      parameters:
+        - name: since
+          in: query
+          schema: { type: string, format: date-time }
+          description: Return entries after this ISO8601 timestamp
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, maximum: 500 }
+      responses:
+        "200":
+          description: Audit entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entries:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuditEntry" }
+                  nextCursor: { type: string }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    IncidentId:
+      name: incidentId
+      in: path
+      required: true
+      schema: { type: string }
+
+  responses:
+    BadRequest:
+      description: Validation error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Missing or invalid token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Insufficient scope or role
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimit:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        message: { type: string }
+      required: [error]
+
+    IncidentResponse:
+      type: object
+      properties:
+        incident:
+          type: object
+          properties:
+            incidentId: { type: string }
+            agencyId: { type: string }
+            title: { type: string }
+            status: { type: string }
+            source: { type: string }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+
+    AuditEntry:
+      type: object
+      properties:
+        eventId: { type: string }
+        type: { type: string }
+        actorId: { type: string }
+        agencyId: { type: string }
+        resourceType: { type: string }
+        resourceId: { type: string }
+        createdAt: { type: string, format: date-time }
+        details: { type: object }
