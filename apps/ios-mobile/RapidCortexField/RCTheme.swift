@@ -1,7 +1,33 @@
 import SwiftUI
 import UIKit
 
+enum RCAppearanceMode: String, CaseIterable, Identifiable {
+    case dark
+    case light
+    case system
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .dark: return "Dark (Dispatch / Night)"
+        case .light: return "High-Contrast Daylight"
+        case .system: return "System"
+        }
+    }
+
+    var preferredScheme: ColorScheme? {
+        switch self {
+        case .dark: return .dark
+        case .light: return .light
+        case .system: return nil
+        }
+    }
+}
+
 enum RCTheme {
+    static let minResponderTouchHeight: CGFloat = 56
+
     static let amber = Color(hex: "#F59E0B")
     static let amberMuted = Color(hex: "#FBBF24")
     static let brandBlue = Color(hex: "#1B4FD8")
@@ -20,6 +46,38 @@ enum RCTheme {
     static let textPrimary = Color(hex: "#F1F5F9")
     static let textSecondary = Color(hex: "#94A3B8")
     static let textMuted = Color(hex: "#475569")
+
+    // Adaptive semantic tokens supporting both Night Dark and Outdoor High-Contrast Light modes
+    static let adaptiveBg = Color(UIColor { tc in
+        tc.userInterfaceStyle == .light
+            ? UIColor(red: 248 / 255, green: 250 / 255, blue: 252 / 255, alpha: 1)
+            : UIColor(red: 10 / 255, green: 15 / 255, blue: 30 / 255, alpha: 1)
+    })
+    static let adaptiveSurface1 = Color(UIColor { tc in
+        tc.userInterfaceStyle == .light
+            ? UIColor.white
+            : UIColor(red: 17 / 255, green: 24 / 255, blue: 39 / 255, alpha: 1)
+    })
+    static let adaptiveSurface2 = Color(UIColor { tc in
+        tc.userInterfaceStyle == .light
+            ? UIColor(red: 241 / 255, green: 245 / 255, blue: 249 / 255, alpha: 1)
+            : UIColor(red: 26 / 255, green: 34 / 255, blue: 54 / 255, alpha: 1)
+    })
+    static let adaptiveBorder = Color(UIColor { tc in
+        tc.userInterfaceStyle == .light
+            ? UIColor(red: 203 / 255, green: 213 / 255, blue: 225 / 255, alpha: 1)
+            : UIColor(red: 30 / 255, green: 45 / 255, blue: 74 / 255, alpha: 1)
+    })
+    static let adaptiveTextPrimary = Color(UIColor { tc in
+        tc.userInterfaceStyle == .light
+            ? UIColor(red: 15 / 255, green: 23 / 255, blue: 42 / 255, alpha: 1)
+            : UIColor(red: 241 / 255, green: 245 / 255, blue: 249 / 255, alpha: 1)
+    })
+    static let adaptiveTextSecondary = Color(UIColor { tc in
+        tc.userInterfaceStyle == .light
+            ? UIColor(red: 51 / 255, green: 65 / 255, blue: 85 / 255, alpha: 1)
+            : UIColor(red: 148 / 255, green: 163 / 255, blue: 184 / 255, alpha: 1)
+    })
 
     static let printClose = Color(hex: "#1B4FD8")
     static let printText = Color(hex: "#0A0F1E")

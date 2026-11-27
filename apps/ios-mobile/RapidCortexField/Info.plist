@@ -28,6 +28,8 @@
 	<true/>
 	<key>NFCReaderUsageDescription</key>
 	<string>NexCort iQ Mobile uses NFC to program location reporting tags and NexCort iQ site signs.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>NexCort iQ Mobile uses Face ID to unlock your active field responder session after inactivity.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>NexCort iQ Mobile uses your location while in use so field staff can register QR and NFC installation coordinates on site.</string>
 	<key>NSMicrophoneUsageDescription</key>
@@ -48,6 +50,10 @@
 	<string>test-agency</string>
 	<key>RC_TEST_AGENCY_VERTICAL</key>
 	<string>pilot</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

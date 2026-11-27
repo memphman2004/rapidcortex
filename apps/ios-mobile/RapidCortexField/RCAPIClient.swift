@@ -80,6 +80,12 @@ final class RCAPIClient: ObservableObject {
         return try await execute(req)
     }
 
+    func put<T: Decodable, B: Encodable>(path: String, body: B, timeout: TimeInterval = 15) async throws -> T {
+        var req = try await buildRequest(method: "PUT", path: path, timeout: timeout)
+        req.httpBody = try JSONEncoder().encode(body)
+        return try await execute(req)
+    }
+
     private func postJSON(path: String, json: [String: Any]) async throws {
         var req = try await buildRequest(method: "POST", path: path)
         req.httpBody = try JSONSerialization.data(withJSONObject: json)
@@ -100,7 +106,11 @@ final class RCAPIClient: ObservableObject {
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        req.setValue("RCMobile-iOS/1.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("RCMobile-iOS/2.0", forHTTPHeaderField: "User-Agent")
+        req.setValue(EncryptedOutboxStore.shared.deviceId, forHTTPHeaderField: "X-RC-Device-Id")
+        if let epoch = FieldBootstrapStore.shared.sessionEpoch {
+            req.setValue(String(epoch), forHTTPHeaderField: "X-RC-Session-Epoch")
+        }
         req.timeoutInterval = timeout
 
         let token = try await CognitoAuthManager.shared.validIdToken()
@@ -133,6 +143,12 @@ final class RCAPIClient: ObservableObject {
         case 401:
             throw RCAPIError.unauthorized
         case 403:
+            if let code = decodeErrorCode(data),
+               code == "SESSION_REVOKED" || code == "DEVICE_REVOKED" || code == "MEMBERSHIP_INACTIVE" {
+                let msg = decodeErrorMessage(data) ?? "Your field session was revoked by an administrator."
+                BiometricLockManager.shared.handleRemoteRevocationOrSignOut(reason: msg)
+                throw RCAPIError.serverError(403, msg)
+            }
             // Prefer API `message` (e.g. feature_not_enabled) over a generic forbidden string.
             if let msg = decodeErrorMessage(data), !msg.isEmpty {
                 throw RCAPIError.serverError(403, msg)
@@ -152,6 +168,14 @@ final class RCAPIClient: ObservableObject {
         if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let message = obj["message"] as? String, !message.isEmpty { return message }
             if let error = obj["error"] as? String, !error.isEmpty { return error }
+        }
+        return nil
+    }
+
+    private func decodeErrorCode(_ data: Data) -> String? {
+        if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let code = obj["errorCode"] as? String, !code.isEmpty { return code }
+            if let code = obj["code"] as? String, !code.isEmpty { return code }
         }
         return nil
     }

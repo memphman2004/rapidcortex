@@ -1813,6 +1813,17 @@ Resources:
             - HasDataLayerNestedStack
             - !GetAtt DataLayerStack.Outputs.WebSocketConnectionsTable
             - !Sub "${DynamoTableNamePrefix}-websocket-connections-${DeploymentStage}"
+        WebSocketApiId: !GetAtt AppSamRealtime2Stack.Outputs.WebSocketApiId
+        ResponderOpsTable:
+          Fn::If:
+            - HasDataLayerNestedStack
+            - !GetAtt DataLayerStack.Outputs.ResponderOpsTable
+            - !Sub "${DynamoTableNamePrefix}-responder-ops-${DeploymentStage}"
+        PreArrivalSessionsTable:
+          Fn::If:
+            - HasDataLayerNestedStack
+            - !GetAtt DataLayerStack.Outputs.PreArrivalSessionsTable
+            - !Sub "${DynamoTableNamePrefix}-pre-arrival-sessions-${DeploymentStage}"
         OpsAlertsTopicArn: !GetAtt AppSamStackV2.Outputs.OpsAlertsTopicArn
         ExistingFieldCommandTableName: !Ref ExistingFieldCommandTableName
         ManagedPolicyNamePrefix: !Ref AWS::StackName
@@ -1869,6 +1880,11 @@ Resources:
       TimeoutInMinutes: 180
       TemplateURL: nested/stack-app-sam-2.yaml
       Parameters:
+        ResponderOpsTable:
+          Fn::If:
+            - HasDataLayerNestedStack
+            - !GetAtt DataLayerStack.Outputs.ResponderOpsTable
+            - !Sub "${DynamoTableNamePrefix}-responder-ops-${DeploymentStage}"
         AccessOverridesTable:
           Fn::If:
             - HasDataLayerNestedStack
@@ -5128,6 +5144,11 @@ Resources:
             - HasDataLayerNestedStack
             - !GetAtt DataLayerStack.Outputs.ResponderConnectionsTable
             - !Sub "${DynamoTableNamePrefix}-responder-connections-${DeploymentStage}"
+        ResponderOpsTable:
+          Fn::If:
+            - HasDataLayerNestedStack
+            - !GetAtt DataLayerStack.Outputs.ResponderOpsTable
+            - !Sub "${DynamoTableNamePrefix}-responder-ops-${DeploymentStage}"
         IncidentsTable:
           Fn::If:
             - HasDataLayerNestedStack

@@ -367,7 +367,7 @@ sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-mcp-watc
 # Using plain `sam validate` (not --lint) because these templates have W3011 warnings
 # (DeletionPolicy without UpdateReplacePolicy) that need a separate fix pass.
 sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-escalation.yaml"
-sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-field.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-field.yaml"
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-live-assist.yaml"
 sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-rapid-iq.yaml"
 sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-rapid-iq-pipeline.yaml"

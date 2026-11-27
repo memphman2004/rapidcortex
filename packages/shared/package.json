@@ -153,6 +153,11 @@
       "import": "./dist/nexiq-intel/types.js",
       "require": "./dist/nexiq-intel/types.js"
     },
+    "./dist/rc-lite/webhook-signing": {
+      "types": "./dist/rc-lite/webhook-signing.d.ts",
+      "import": "./dist/rc-lite/webhook-signing.js",
+      "require": "./dist/rc-lite/webhook-signing.js"
+    },
     "./dist/tenancy/principal": {
       "types": "./dist/tenancy/principal.d.ts",
       "import": "./dist/tenancy/principal.js",

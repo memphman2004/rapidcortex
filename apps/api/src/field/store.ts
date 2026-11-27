@@ -143,6 +143,43 @@ export class FieldCommandStore {
     return { messageId, createdAt };
   }
 
+  async listMessagesByIncident(
+    agencyId: string,
+    incidentId: string,
+    limit = 100,
+  ): Promise<
+    Array<{
+      messageId: string;
+      incidentId: string;
+      actorId: string;
+      senderRole?: string;
+      text: string;
+      createdAt: string;
+    }>
+  > {
+    const out = await ddb.send(
+      new QueryCommand({
+        TableName: table(),
+        KeyConditionExpression: "agencyId = :a AND begins_with(#sk, :p)",
+        ExpressionAttributeNames: { "#sk": "sk" },
+        ExpressionAttributeValues: {
+          ":a": agencyId,
+          ":p": `MSG#${incidentId}#`,
+        },
+        ScanIndexForward: true,
+        Limit: limit,
+      }),
+    );
+    return (out.Items ?? []) as Array<{
+      messageId: string;
+      incidentId: string;
+      actorId: string;
+      senderRole?: string;
+      text: string;
+      createdAt: string;
+    }>;
+  }
+
   async putQaFlag(params: {
     agencyId: string;
     incidentId: string;

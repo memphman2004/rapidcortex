@@ -1,9 +1,10 @@
 import Foundation
 
-/// Post-login destination. JWT only — no picker, no user-facing vertical labels.
+/// Post-login destination & fallback operational modes before `GET /api/field/bootstrap` resolves.
 enum RCDestination {
     case qrNFC
     case dispatch
+    case responder
     case agencySelect
     case noAccess
 }
@@ -17,6 +18,9 @@ enum RCRouter {
 
         // Use product-agnostic family (`campus_admin_highered` → `campus_admin`).
         switch claims.routingRole {
+        case "field_responder":
+            return .responder
+
         case "campus_admin",
              "campus_supervisor",
              "campus_security",
@@ -64,5 +68,37 @@ enum RCRouter {
         default:
             return .qrNFC
         }
+    }
+
+    /// Offline / pre-bootstrap fallback matching `resolveFieldOperationalModes` in `packages/shared`.
+    static func fallbackAuthorizedModes(
+        for claims: RCUserClaims?,
+        selectedAgencyVertical: String? = nil
+    ) -> [FieldOperationalMode] {
+        guard let claims else { return [] }
+        let role = claims.routingRole
+        let subtype = (claims.responderSubtype ?? "").lowercased()
+        let vertical = selectedAgencyVertical ?? claims.agencyVertical
+        var modes: [FieldOperationalMode] = []
+
+        if ["field_responder", "campus_security", "venue_security", "transit_security"].contains(role) {
+            modes.append(.responder)
+        }
+        if ["supervisor", "campus_supervisor", "venue_supervisor", "transit_supervisor", "rcsuperadmin", "rcadmin"].contains(role)
+            || subtype == "field_supervisor" {
+            modes.append(.supervisor)
+        }
+        if ["dispatcher", "supervisor", "campus_dispatch", "rcsuperadmin", "rcadmin"].contains(role)
+            || (role == "agencyadmin" && destinationForAgencyVertical(vertical) == .dispatch) {
+            if role != "field_responder" {
+                modes.append(.command)
+            }
+        }
+        if ["campus_admin", "campus_supervisor", "venue_admin", "venue_supervisor", "venue_operator", "transit_admin", "transit_supervisor", "rcsuperadmin", "rcadmin"].contains(role)
+            || (role == "agencyadmin" && destinationForAgencyVertical(vertical) == .qrNFC) {
+            modes.append(.installer)
+        }
+
+        return modes
     }
 }

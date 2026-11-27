@@ -644,6 +644,30 @@ export const AUDIT_EVENT_TYPES = {
   // K-12 Safety Drills
   CAMPUS_DRILL_CREATED: "campus.drill.created",
   CAMPUS_DRILL_UPDATED: "campus.drill.updated",
+
+  // NexCort iQ Field — Priority 0 Responder, Unit, Device & CAD Authority Audit Events
+  RESPONDER_ASSIGNMENT_OFFERED: "responder.assignment.offered",
+  RESPONDER_ASSIGNMENT_ACKNOWLEDGED: "responder.assignment.acknowledged",
+  RESPONDER_ASSIGNMENT_DECLINED: "responder.assignment.declined",
+  RESPONDER_ASSIGNMENT_CANCELLED: "responder.assignment.cancelled",
+  RESPONDER_ASSIGNMENT_REASSIGNED: "responder.assignment.reassigned",
+  RESPONDER_ASSIGNMENT_CLEARED: "responder.assignment.cleared",
+  RESPONDER_STATUS_TRANSITION_REQUESTED: "responder.status.transition_requested",
+  RESPONDER_STATUS_TRANSITION_CONFIRMED: "responder.status.transition_confirmed",
+  RESPONDER_TRANSITION_DENIED: "responder.transition.denied",
+  RESPONDER_AUTHZ_DENIED: "responder.authz.denied",
+  RESPONDER_MESSAGE_SENT: "responder.message.sent",
+  RESPONDER_NOTIFICATION_SUBMITTED: "responder.notification.submitted",
+  RESPONDER_NOTIFICATION_RECEIPT: "responder.notification.receipt",
+  UNIT_AVAILABILITY_CHANGED: "responder.unit.availability_changed",
+  RESPONDER_DEVICE_REGISTERED: "responder.device.registered",
+  RESPONDER_DEVICE_REVOKED: "responder.device.revoked",
+  RESPONDER_PROFILE_UPDATED: "responder.profile.updated",
+  AGENCY_RESPONDER_CONFIG_UPDATED: "responder.agency_config.updated",
+  CAD_RECONCILIATION_CONFIRMED: "responder.cad_reconciliation.confirmed",
+  CAD_RECONCILIATION_REJECTED: "responder.cad_reconciliation.rejected",
+  CAD_RECONCILIATION_TIMEOUT: "responder.cad_reconciliation.timeout",
+  CAD_RECONCILIATION_REQUIRED: "responder.cad_reconciliation.required",
 } as const;
 
 export type AuditEventTypeName = (typeof AUDIT_EVENT_TYPES)[keyof typeof AUDIT_EVENT_TYPES];

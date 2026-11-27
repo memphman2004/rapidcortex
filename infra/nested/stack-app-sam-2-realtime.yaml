@@ -18,6 +18,10 @@ Parameters:
   ResponderConnectionsTable:
     Type: String
     Description: Field-responder WebSocket subscription table
+  ResponderOpsTable:
+    Type: String
+    Default: rapid-cortex-responder-ops-dev
+    Description: Authoritative responder membership and assignment table
   IncidentsTable:
     Type: String
     Default: ""
@@ -54,6 +58,7 @@ Globals:
         CALL_TRANSFERS_TABLE: !Ref CallTransfersTable
         WEBSOCKET_CONNECTIONS_TABLE: !Ref WebSocketConnectionsTable
         RESPONDER_CONNECTIONS_TABLE: !Ref ResponderConnectionsTable
+        RESPONDER_OPS_TABLE: !Ref ResponderOpsTable
         INCIDENTS_TABLE: !Ref IncidentsTable
         AUDIT_TABLE: !Ref AuditTable
         AGENCIES_TABLE: !Ref AgenciesTable
@@ -97,6 +102,8 @@ Resources:
               - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AgenciesTable}/index/*
               - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ResponderConnectionsTable}
               - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ResponderConnectionsTable}/index/*
+              - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ResponderOpsTable}
+              - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ResponderOpsTable}/index/*
               - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${IncidentsTable}
               - !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${IncidentsTable}/index/*
 

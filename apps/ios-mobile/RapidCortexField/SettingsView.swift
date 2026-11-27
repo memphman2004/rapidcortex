@@ -3,6 +3,7 @@ import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject var auth: CognitoAuthManager
+    @AppStorage("rc_appearance_mode") private var appearanceRaw: String = RCAppearanceMode.dark.rawValue
     @State private var confirmSignOut = false
     @State private var showingRequestAccess = false
 
@@ -37,6 +38,22 @@ struct SettingsView: View {
                             label: "Agency",
                             value: auth.operationalAgencyId
                         )
+                        Picker("Appearance", selection: $appearanceRaw) {
+                            ForEach(RCAppearanceMode.allCases) { mode in
+                                Text(mode.label).tag(mode.rawValue)
+                            }
+                        }
+                        .foregroundColor(RCTheme.textPrimary)
+
+                        Button {
+                            BiometricLockManager.shared.lockNow()
+                        } label: {
+                            HStack {
+                                Label("Lock Field Session Now", systemImage: "lock.shield")
+                                    .foregroundColor(RCTheme.amber)
+                                Spacer()
+                            }
+                        }
                     } header: {
                         sectionHeader("Account")
                     }

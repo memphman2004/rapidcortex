@@ -33,6 +33,7 @@ import { TranscriptService } from "../../services/transcriptService.js";
 import { IncidentTimelineService } from "../../services/incidentTimelineService.js";
 import { fieldCommandStore } from "../../field/store.js";
 import { notifyAccessRequest } from "../../field/notify.js";
+import { handleFieldResponderRoutes } from "./responderRouter.js";
 
 const authz = new AuthorizationService();
 const auditRepo = new AuditRepository();
@@ -140,6 +141,17 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       return withCorrelationHeaders(event, await handleAccessRequest(user, body));
     }
 
+    const responderResponse = await handleFieldResponderRoutes({
+      event,
+      user,
+      method,
+      path,
+      body,
+    });
+    if (responderResponse) {
+      return withCorrelationHeaders(event, responderResponse);
+    }
+
     const parts = rest(path, "/api/field/command/");
 
     if (method === "GET" && parts[0] === "home" && parts.length === 1) {
@@ -211,6 +223,11 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         requirePerm(user, "field.command.view");
         const incident = await incidents.get(incidentId, user);
         if (!incident) return withCorrelationHeaders(event, notFound("Incident not found"));
+        try {
+          await audit(user, AUDIT_EVENT_TYPES.INCIDENT_VIEWED, incidentId, { surface: "field_command" }, incidentId);
+        } catch {
+          // Non-fatal read audit.
+        }
         return withCorrelationHeaders(event, ok({ incident: slimIncident(incident) }));
       }
       if (method === "GET" && parts[2] === "transcript") {
@@ -228,6 +245,17 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
             text: seg.originalTranscript ?? seg.text,
             timestamp: seg.timestamp,
           }));
+        try {
+          await audit(
+            user,
+            AUDIT_EVENT_TYPES.TRANSCRIPT_VIEWED,
+            incidentId,
+            { surface: "field_command", segmentCount: mapped.length },
+            incidentId,
+          );
+        } catch {
+          // Non-fatal read audit.
+        }
         return withCorrelationHeaders(event, ok({ items: mapped }));
       }
       if (method === "POST" && parts[2] === "message") {

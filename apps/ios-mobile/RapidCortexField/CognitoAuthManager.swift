@@ -191,6 +191,8 @@ final class CognitoAuthManager: ObservableObject {
         UserDefaults.standard.removeObject(forKey: Self.selectedAgencyKey)
         UserDefaults.standard.removeObject(forKey: Self.selectedAgencyVerticalKey)
         KeychainManager.deleteAll()
+        EncryptedOutboxStore.shared.wipeAllForSecurityRevocation()
+        FieldBootstrapStore.shared.clearAllCachedOperationalData()
     }
 
     func selectAgency(_ agencyId: String) {
@@ -647,12 +649,14 @@ enum JWTDecoder {
 
         let agencyVertical = Self.nonEmptyClaim(json["custom:agencyVertical"])
             ?? Self.nonEmptyClaim(json["custom:vertical"])
+        let responderSubtype = Self.nonEmptyClaim(json["custom:responder_role"])
         return RCUserClaims(
             email: json["email"] as? String ?? "",
             role: json["custom:role"] as? String ?? "",
             agencyId: json["custom:agencyId"] as? String ?? "",
             sub: json["sub"] as? String ?? "",
-            agencyVertical: agencyVertical
+            agencyVertical: agencyVertical,
+            responderSubtype: responderSubtype
         )
     }
 

@@ -9,8 +9,31 @@ export class AuditRepository {
       new PutCommand({
         TableName: env.auditTable,
         Item: event,
+        ConditionExpression: "attribute_not_exists(eventId)",
       }),
     );
+  }
+
+  /**
+   * Build a DynamoDB `TransactWriteCommand` Put item so callers can commit
+   * domain state, idempotency record, and append-only audit event atomically.
+   */
+  buildTransactPutItem(event: AuditEvent): {
+    Put: {
+      TableName: string;
+      Item: AuditEvent;
+      ConditionExpression: string;
+    };
+  } | null {
+    const tableName = env.auditTable?.trim();
+    if (!tableName) return null;
+    return {
+      Put: {
+        TableName: tableName,
+        Item: event,
+        ConditionExpression: "attribute_not_exists(eventId)",
+      },
+    };
   }
 
   /** Newest first for an agency (requires `agencyId-createdAt-index` GSI on the audit table). */

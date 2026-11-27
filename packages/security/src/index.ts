@@ -206,3 +206,10 @@ export {
 } from "./role-access-matrix-v2.js";
 export { canManageQrLocations, canViewQrLocations } from "./qr-locations-access.js";
 export { canToggleAIGate, canReadAIGateConfig } from "./ai-gate-authz.js";
+export {
+  RESPONDER_SUBTYPE_DEFAULT_PERMISSIONS,
+  CJI_ELIGIBLE_SUBTYPES,
+  EXPLICIT_GRANTABLE_RESPONDER_PERMISSIONS,
+  resolveEffectiveResponderPermissions,
+} from "./responder-subtype-permissions.js";
+export { RESPONDER_UNIT_BASE_PERMISSIONS } from "./role-access-matrix-v2.js";

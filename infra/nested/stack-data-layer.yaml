@@ -608,6 +608,11 @@
       "Type": "String",
       "Default": "rapid-cortex-reconciliation-audit-dev",
       "Description": "Pre-existing table: ReconciliationAuditTable (Retain orphan after UPDATE_ROLLBACK; do not create)"
+    },
+    "ExistingResponderOpsTableName": {
+      "Type": "String",
+      "Default": "",
+      "Description": "When set, skip creating ResponderOpsTable and reuse the named physical table."
     }
   },
   "Rules": {
@@ -707,6 +712,14 @@
     }
   },
   "Conditions": {
+    "CreateResponderOpsTable": {
+      "Fn::Equals": [
+        {
+          "Ref": "ExistingResponderOpsTableName"
+        },
+        ""
+      ]
+    },
     "HasImportedApiCert": {
       "Fn::Not": [
         {
@@ -4750,6 +4763,106 @@
         ]
       }
     },
+    "ResponderOpsTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Condition": "CreateResponderOpsTable",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "BillingMode": "PAY_PER_REQUEST",
+        "TableName": {
+          "Fn::If": [
+            "HasDynamoTablePrefix",
+            {
+              "Fn::Sub": "${DynamoTableNamePrefix}-responder-ops-${DeploymentStage}"
+            },
+            {
+              "Fn::Sub": "rapid-cortex-responder-ops-${DeploymentStage}"
+            }
+          ]
+        },
+        "PointInTimeRecoverySpecification": {
+          "PointInTimeRecoveryEnabled": true
+        },
+        "SSESpecification": {
+          "SSEEnabled": true
+        },
+        "TimeToLiveSpecification": {
+          "AttributeName": "ttl",
+          "Enabled": true
+        },
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "pk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "sk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "gsi1pk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "gsi1sk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "gsi2pk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "gsi2sk",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "pk",
+            "KeyType": "HASH"
+          },
+          {
+            "AttributeName": "sk",
+            "KeyType": "RANGE"
+          }
+        ],
+        "GlobalSecondaryIndexes": [
+          {
+            "IndexName": "GSI1",
+            "KeySchema": [
+              {
+                "AttributeName": "gsi1pk",
+                "KeyType": "HASH"
+              },
+              {
+                "AttributeName": "gsi1sk",
+                "KeyType": "RANGE"
+              }
+            ],
+            "Projection": {
+              "ProjectionType": "ALL"
+            }
+          },
+          {
+            "IndexName": "GSI2",
+            "KeySchema": [
+              {
+                "AttributeName": "gsi2pk",
+                "KeyType": "HASH"
+              },
+              {
+                "AttributeName": "gsi2sk",
+                "KeyType": "RANGE"
+              }
+            ],
+            "Projection": {
+              "ProjectionType": "ALL"
+            }
+          }
+        ]
+      }
+    },
     "AnalysesTable": {
       "Type": "AWS::DynamoDB::Table",
       "Properties": {
@@ -7162,6 +7275,20 @@
       "Description": "tenant GIS datasets",
       "Value": {
         "Ref": "ExistingGisDatasetsTableName"
+      }
+    },
+    "ResponderOpsTable": {
+      "Description": "Physical table name for ResponderOpsTable",
+      "Value": {
+        "Fn::If": [
+          "CreateResponderOpsTable",
+          {
+            "Ref": "ResponderOpsTable"
+          },
+          {
+            "Ref": "ExistingResponderOpsTableName"
+          }
+        ]
       }
     }
   }

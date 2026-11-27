@@ -105,10 +105,27 @@ export const unitStatusSchema = z.enum([
   "ENROUTE",
   "ONSCENE",
   "TRANSPORTING",
+  "CLEARED",
   "UNAVAILABLE",
   "OUT_OF_SERVICE",
 ]);
 export type UnitStatus = z.infer<typeof unitStatusSchema>;
+
+export const cadAdapterCapabilitiesSchema = z.object({
+  supportsUnitDispatch: z.boolean().default(true),
+  supportsUnitAcknowledge: z.boolean().default(false),
+  supportsUnitEnRoute: z.boolean().default(true),
+  supportsUnitOnScene: z.boolean().default(true),
+  supportsUnitClear: z.boolean().default(true),
+  supportsUnitAvailability: z.boolean().default(true),
+  /**
+   * True ONLY when the integration contract guarantees that a synchronous 2xx response
+   * means the partner CAD committed the status change to its system of record.
+   * Transport/queue ACKs must leave this false and wait for inbound CAD confirmation.
+   */
+  synchronousCommit: z.boolean().default(false),
+});
+export type CadAdapterCapabilities = z.infer<typeof cadAdapterCapabilitiesSchema>;
 
 export const bridgeEventTypeSchema = z.enum([
   "INCIDENT_CREATED",

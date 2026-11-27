@@ -82,20 +82,30 @@ Also this session: Camera AI crash fix (`scene-review-store.ts`, `VisionCommandC
 - AppSamStackV2: still on the bundled zip (43,464,457 B, 0 layers); `/api/health` 200.
 - Not run: a full `deploy.sh` (plan requires explicit authorization), IAM shard checks (no IAM changes).
 
-## 6. Open finding: ~136 live functions still lean with no layer
+## 6. Follow-up restore of the remaining lean functions (applied 2026-11-25)
 
-A live audit (`scripts/restore-bundled-lambda-code.sh --audit`) lists 136 `rapid-cortex*` functions at the lean
-6,572,059 B size with zero layers. A probe of 32 HTTP handlers all returned `Runtime.ImportModuleError:
-Cannot find module 'rapid-cortex-shared'`. Approximate spread by function-name prefix: AppSam3 (~29), AppSam2 (~22 not in
-the restored stack), realtime (~12), CAD family (~11), RCS (~11), QR (~12), ng911 (5), hospital (3), AppSam6 (3),
-translate (2), plus `rapid-cortex-features-dev-*`, `rapid-cortex-social-ring-webhook-dev`, DLQ review. A dry run reports all 136 would update with
-no missing handlers. Not applied: this is a broad production change and includes scheduled/integration
-functions (e.g. the suspended Ring webhook). Apply with
-`scripts/restore-bundled-lambda-code.sh --functions FILE --s3 BUCKET/KEY --apply` after approval.
+A live audit (`scripts/restore-bundled-lambda-code.sh --audit`) found 136 `rapid-cortex*` functions on the lean
+6,572,059 B zip with no layer; 32 probed HTTP handlers all failed with `Cannot find module 'rapid-cortex-shared'`.
+All 136 shared one `CodeSha256`, and its `dist/` and `package.json` were byte-identical to the bundled zip, so the
+restore only adds `node_modules`. Applied to 135 functions (canary of 4, then 6 parallel shards: 135 updated,
+0 skipped, 0 failed). `rapid-cortex-social-ring-webhook-dev` was deliberately left alone (Ring integration is suspended).
 
-AppSam3/AppSam6 are classed ZIP_LAYERED by their templates but live functions have no layer attached; the bundled
-zip fixes them now, and the next CloudFormation deploy of those stacks will re-attach the layer with the lean zip
-(correct, because the layered build is lean).
+Verification: the 32 previously failing handlers now return 401/400/404 from app code (27 x 401). Exceptions:
+`CadConnectorHttp` returns 503 "CAD Connector is not enabled" (intended flag); `PhysicalSecurityHttp` and
+`PostCampusSecurityEvent` hit a second, separate bug (below). Rollback zips and per-function metadata are in
+`/tmp/rc-restore-*/rollback` (not durable; copy before reboot if needed).
+
+### Second bug: unexported `rapid-cortex-shared` subpath
+`apps/api/src/physical-security/auth.ts` and `campus/campus-security-event-auth.ts` import
+`rapid-cortex-shared/dist/rc-lite/webhook-signing`, but the package only exported `./rc-lite/webhook-signing`
+(`ERR_PACKAGE_PATH_NOT_EXPORTED`). Fixed at the source by adding the `./dist/rc-lite/webhook-signing` export to
+`packages/shared/package.json`, matching the existing `./dist/tenancy/*` aliases. Live: both functions run a
+patched copy of the bundle (only that export added); both now reach app logic (PhysicalSecurity 401, campus 503
+"webhook secret is not configured"). `PostCampusSecurityEvent` is on AppSam5 (layered) and its layer was cleared
+for this, so the next CloudFormation deploy re-attaches the layer; that build includes the fixed export.
+
+AppSam3/AppSam6 are classed ZIP_LAYERED by their templates but their live functions had no layer attached. The next
+CloudFormation deploy of those stacks re-attaches the layer with the lean zip (correct for layered builds).
 
 ## 7. Cost impact
 

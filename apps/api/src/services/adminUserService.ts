@@ -12,18 +12,22 @@ import {
   AGENCY_ASSIGNABLE_ROLES,
   CAMPUS_ASSIGNABLE_ROLES,
   canAdminForcePasswordReset,
+  FIELD_RESPONDER_ROLE,
   isCallAssistAssignableRole,
   isCampusAdminRole,
   isRcInternalOperator,
   isRcsuperadmin,
   isTransitAssignableRole,
+  parseResponderSubtype,
   type AgencyRole,
+  type ResponderSubtype,
   type UserContext,
   type UserRole,
 } from "rapid-cortex-shared";
 import { env } from "../lib/env.js";
 import { assignCognitoVerticalGroup } from "../lib/assign-cognito-vertical-group.js";
 import { normalizeRole } from "../lib/authz.js";
+import { responderOpsRepository } from "../repositories/responderOpsRepository.js";
 
 const assignableAgencyRoles: AgencyRole[] = [...AGENCY_ASSIGNABLE_ROLES];
 
@@ -109,6 +113,10 @@ export class AdminUserService {
   }
 
   private assertAssignableRoleByActor(user: UserContext, role: string) {
+    const normalized = String(role ?? "").trim().toLowerCase().replace(/-/g, "_");
+    if (normalized === FIELD_RESPONDER_ROLE) {
+      return;
+    }
     if (assignableAgencyRoles.includes(role as AgencyRole)) return;
     if (
       (CAMPUS_ASSIGNABLE_ROLES as readonly string[]).includes(role) &&
@@ -160,7 +168,14 @@ export class AdminUserService {
 
   async create(
     user: UserContext,
-    input: { email: string; agencyId: string; role: string; temporaryPassword: string },
+    input: {
+      email: string;
+      agencyId: string;
+      role: string;
+      temporaryPassword: string;
+      responderSubtype?: ResponderSubtype;
+      assignedUnitId?: string;
+    },
   ): Promise<AdminUserRow> {
     this.assertUserManagement(user);
     this.assertAssignableRoleByActor(user, input.role);
@@ -175,17 +190,28 @@ export class AdminUserService {
       throw new Error("FORBIDDEN");
     }
 
-    await cip().send(
+    const isFieldResponder =
+      String(input.role).trim().toLowerCase().replace(/-/g, "_") === FIELD_RESPONDER_ROLE;
+    const resolvedSubtype =
+      parseResponderSubtype(input.responderSubtype) ??
+      (isFieldResponder ? "other" : null);
+
+    const userAttributes: AttributeType[] = [
+      { Name: "email", Value: input.email },
+      { Name: "email_verified", Value: "true" },
+      { Name: "custom:agencyId", Value: input.agencyId },
+      { Name: "custom:role", Value: input.role },
+      { Name: "custom:pwdChangeReq", Value: "true" },
+    ];
+    if (resolvedSubtype) {
+      userAttributes.push({ Name: "custom:responder_role", Value: resolvedSubtype });
+    }
+
+    const createOut = await cip().send(
       new AdminCreateUserCommand({
         UserPoolId: env.cognitoUserPoolId,
         Username: input.email,
-        UserAttributes: [
-          { Name: "email", Value: input.email },
-          { Name: "email_verified", Value: "true" },
-          { Name: "custom:agencyId", Value: input.agencyId },
-          { Name: "custom:role", Value: input.role },
-          { Name: "custom:pwdChangeReq", Value: "true" },
-        ],
+        UserAttributes: userAttributes,
         TemporaryPassword: input.temporaryPassword,
         MessageAction: "SUPPRESS",
       }),
@@ -197,6 +223,30 @@ export class AdminUserService {
       role: input.role,
       email: input.email,
     });
+
+    if (resolvedSubtype && responderOpsRepository.isConfigured()) {
+      const subAttr = attr(createOut.User?.Attributes, "sub").trim() || input.email;
+      const nowIso = new Date().toISOString();
+      try {
+        await responderOpsRepository.putMembership({
+          agencyId: input.agencyId,
+          userId: subAttr,
+          email: input.email,
+          baseRole: isFieldResponder ? FIELD_RESPONDER_ROLE : input.role,
+          responderSubtype: resolvedSubtype,
+          assignedUnitId: input.assignedUnitId?.trim() || undefined,
+          explicitGrants: [],
+          explicitDenies: [],
+          status: "active",
+          sessionEpoch: 1,
+          updatedAt: nowIso,
+          updatedBy: user.userId,
+          version: 1,
+        });
+      } catch {
+        // Non-fatal if ResponderOpsTable is unavailable during provisioning.
+      }
+    }
 
     return {
       username: input.email,

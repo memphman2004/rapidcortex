@@ -563,6 +563,19 @@ export const env = {
    */
   enableFieldCommand: featureEnabled("ENABLE_FIELD_COMMAND"),
   fieldCommandTable: process.env.FIELD_COMMAND_TABLE?.trim() ?? "",
+  /**
+   * NexCort iQ Field v2 — Responder, Supervisor, Installer & Command unified contracts.
+   * Operational default on when unset; set to false for emergency rollback.
+   */
+  enableFieldResponderV2: featureEnabled("ENABLE_FIELD_RESPONDER_V2"),
+  responderOpsTable: process.env.RESPONDER_OPS_TABLE?.trim() ?? "",
+  responderCadOutboxQueueUrl: process.env.RESPONDER_CAD_OUTBOX_QUEUE_URL?.trim() ?? "",
+  snsApnsPlatformAppArn: process.env.SNS_APNS_PLATFORM_APP_ARN?.trim() ?? "",
+  snsFcmPlatformAppArn: process.env.SNS_FCM_PLATFORM_APP_ARN?.trim() ?? "",
+  pushMock:
+    process.env.PUSH_MOCK === "1" ||
+    process.env.PUSH_MOCK === "true" ||
+    process.env.SMS_MOCK === "1",
   /** Per-field incident picture confidence (F-confidence). */
   enableFieldConfidence: featureEnabled("ENABLE_FIELD_CONFIDENCE"),
   /** Live auto-rescoring interval; 0 disables. Unset → 5 (operational default). */

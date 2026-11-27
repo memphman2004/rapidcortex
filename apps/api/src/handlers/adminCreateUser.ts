@@ -12,7 +12,7 @@ import {
   unauthorized,
   badRequestFromZod,
 } from "../lib/response.js";
-import { ADMIN_PROVISION_ROLE_SCHEMA } from "rapid-cortex-shared";
+import { ADMIN_PROVISION_ROLE_SCHEMA, responderSubtypeSchema } from "rapid-cortex-shared";
 import { AdminUserService } from "../services/adminUserService.js";
 
 const service = new AdminUserService();
@@ -22,6 +22,8 @@ const bodySchema = z.object({
   agencyId: z.string().min(1),
   role: ADMIN_PROVISION_ROLE_SCHEMA,
   temporaryPassword: z.string().min(12),
+  responderSubtype: responderSubtypeSchema.optional(),
+  assignedUnitId: z.string().trim().min(1).max(64).optional(),
 });
 
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {

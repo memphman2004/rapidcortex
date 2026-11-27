@@ -648,6 +648,27 @@ const VISION_ADMIN: readonly Permission[] = [
 const FIELD_COMMAND_VIEW: readonly Permission[] = ["field.command.view"];
 const FIELD_COMMAND_ACT: readonly Permission[] = ["field.command.view", "field.command.act"];
 
+export const RESPONDER_UNIT_BASE_PERMISSIONS: readonly Permission[] = [
+  "responder.assignments.view",
+  "responder.assignments.acknowledge",
+  "responder.status.update",
+  "responder.unit.availability.update",
+  "responder.messages.send",
+] as const;
+
+const RESPONDER_DISPATCH_MANAGE: readonly Permission[] = [
+  "responder.assignments.view",
+  "responder.assignments.manage",
+  "responder.incidents.unassigned.view",
+] as const;
+
+const RESPONDER_SUPERVISOR_MANAGE: readonly Permission[] = [
+  ...RESPONDER_UNIT_BASE_PERMISSIONS,
+  "responder.assignments.manage",
+  "responder.supervisor.view",
+  "responder.incidents.unassigned.view",
+] as const;
+
 /** Features suite — read-only across all 13 modules. */
 const FEATURES_VIEW: readonly Permission[] = [
   "features.citizens.view",
@@ -761,6 +782,7 @@ const CORE_ROLE_ACCESS_MATRIX_V2 = {
     ...VIDEO_CLIPS_MANAGE,
     ...VIDEO_RECORDING,
     ...FIELD_COMMAND_ACT,
+    ...RESPONDER_SUPERVISOR_MANAGE,
   ],
   rcitadmin: [
     "system.tenant_mgmt",
@@ -862,6 +884,7 @@ const CORE_ROLE_ACCESS_MATRIX_V2 = {
     ...VIDEO_CLIPS_MANAGE,
     ...VIDEO_RECORDING,
     ...FIELD_COMMAND_ACT,
+    ...RESPONDER_SUPERVISOR_MANAGE,
     ...FEATURES_ADMIN,
   ],
   agencyit: [
@@ -956,6 +979,7 @@ const CORE_ROLE_ACCESS_MATRIX_V2 = {
     ...VIDEO_PTZ,
     ...VIDEO_CLIPS_MANAGE,
     ...FIELD_COMMAND_ACT,
+    ...RESPONDER_SUPERVISOR_MANAGE,
     ...FEATURES_SUPERVISOR,
   ],
   dispatcher: [
@@ -992,6 +1016,7 @@ const CORE_ROLE_ACCESS_MATRIX_V2 = {
     ...VIDEO_PLAYBACK,
     ...VIDEO_PTZ,
     ...FIELD_COMMAND_VIEW,
+    ...RESPONDER_DISPATCH_MANAGE,
     ...FEATURES_DISPATCHER,
   ],
   analyst: [
@@ -1110,8 +1135,8 @@ export const ROLE_ACCESS_MATRIX_V2: Record<MatrixRole, readonly Permission[]> = 
   call_assist_admin: CALL_ASSIST_ADMIN,
   call_assist_supervisor: CALL_ASSIST_SUPERVISOR,
   call_assist_operator: CALL_ASSIST_OPERATOR,
-  /** Field units: assigned-incident view only — never inherit auditor grants. */
-  field_responder: ["incidents.view", "field.command.view"] as const,
+  /** Field units: baseline unit workflow only — never inherit auditor or 911 dispatcher workspace grants. */
+  field_responder: ["incidents.view", ...RESPONDER_UNIT_BASE_PERMISSIONS] as const,
 };
 
 /** rcsuperadmin-only immutable permissions (matrix `o` column). */

@@ -1,10 +1,10 @@
-# STATUS: sam validate added to deploy.sh 2026-11-17 (plain validate — W3011 warnings present; upgrade to --lint after adding UpdateReplacePolicy)
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  NexCort iQ — Field app (911 Dispatch view/coach/log + workspace access requests).
-  Routes attach to stack 1 HttpApi so native clients on api.rapidcortex.us can reach them.
-  No CAD write-back, incident close, or dispatch controls.
+  NexCort iQ Field — 4-mode mobile platform (Command, Responder, Supervisor, Installer).
+  Routes attach to stack 1 HttpApi so native iOS/Android clients on api.rapidcortex.us can reach them.
+  CAD write-back stays fail-closed (CAD_WRITEBACK_ENABLED=false) and CAD_AUTHORITATIVE never
+  silently falls back to local authority.
 
 Parameters:
   DeploymentStage:
@@ -38,6 +38,25 @@ Parameters:
   WebSocketConnectionsTable:
     Type: String
     Default: ""
+  WebSocketApiId:
+    Type: String
+    Default: ""
+  ResponderOpsTable:
+    Type: String
+    Default: ""
+  PreArrivalSessionsTable:
+    Type: String
+    Default: ""
+  SnsApnsPlatformAppArn:
+    Type: String
+    Default: ""
+  SnsFcmPlatformAppArn:
+    Type: String
+    Default: ""
+  PushMock:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
   OpsAlertsTopicArn:
     Type: String
     Default: ""
@@ -52,10 +71,8 @@ Parameters:
     Type: String
     Default: ""
     Description: >
-      ARN of the shared node_modules Lambda layer (NodeDepsLayer from AppSamNexiQStack or
-      AppSamRapidIqStack). When set, FieldCommandHttpFunction attaches this layer so lean
-      builds (SAM_LEAN_BUILD=1) can resolve runtime dependencies. Leave empty only when
-      deploying with a full node_modules zip (SAM_LEAN_BUILD unset).
+      ARN of the shared node_modules Lambda layer. When set, Field Lambdas attach this layer so lean
+      builds (SAM_LEAN_BUILD=1) can resolve runtime dependencies.
 
 Conditions:
   CreateFieldCommandTable: !Equals [!Ref ExistingFieldCommandTableName, ""]
@@ -63,11 +80,16 @@ Conditions:
   HasIncidentTimelineTable: !Not [!Equals [!Ref IncidentTimelineTable, ""]]
   HasActiveCallsTable: !Not [!Equals [!Ref ActiveCallsTable, ""]]
   HasWebSocketConnectionsTable: !Not [!Equals [!Ref WebSocketConnectionsTable, ""]]
+  HasWebSocketApi: !Not [!Equals [!Ref WebSocketApiId, ""]]
+  HasResponderOpsTable: !Not [!Equals [!Ref ResponderOpsTable, ""]]
+  HasPreArrivalSessionsTable: !Not [!Equals [!Ref PreArrivalSessionsTable, ""]]
+  HasSnsApnsPlatformApp: !Not [!Equals [!Ref SnsApnsPlatformAppArn, ""]]
+  HasSnsFcmPlatformApp: !Not [!Equals [!Ref SnsFcmPlatformAppArn, ""]]
   HasNodeDepsLayer: !Not [!Equals [!Ref NodeDepsLayerArn, ""]]
 
 Globals:
   Function:
-    Runtime: nodejs20.x
+    Runtime: nodejs22.x
     Timeout: 30
     MemorySize: 512
     Environment:
@@ -75,7 +97,14 @@ Globals:
         DEPLOYMENT_STAGE: !Ref DeploymentStage
         ALLOW_UNAUTHENTICATED_API: "false"
         ENABLE_FIELD_COMMAND: "true"
+        ENABLE_FIELD_RESPONDER_V2: "true"
         FIELD_COMMAND_TABLE: !Sub "rapid-cortex-field-command-${DeploymentStage}"
+        RESPONDER_OPS_TABLE: !If
+          - HasResponderOpsTable
+          - !Ref ResponderOpsTable
+          - !Sub "rapid-cortex-responder-ops-${DeploymentStage}"
+        PRE_ARRIVAL_SESSIONS_TABLE: !Ref PreArrivalSessionsTable
+        RESPONDER_CAD_OUTBOX_QUEUE_URL: !Ref ResponderCadOutboxQueue
         AUDIT_TABLE: !Ref AuditTable
         AGENCIES_TABLE: !Ref AgenciesTable
         INCIDENTS_TABLE: !Ref IncidentsTable
@@ -83,11 +112,19 @@ Globals:
         INCIDENT_TIMELINE_TABLE: !Ref IncidentTimelineTable
         ACTIVE_CALLS_TABLE: !Ref ActiveCallsTable
         WEBSOCKET_CONNECTIONS_TABLE: !Ref WebSocketConnectionsTable
+        WEBSOCKET_API_ENDPOINT: !If
+          - HasWebSocketApi
+          - !Sub "https://${WebSocketApiId}.execute-api.${AWS::Region}.amazonaws.com/${DeploymentStage}"
+          - ""
+        SNS_APNS_PLATFORM_APP_ARN: !Ref SnsApnsPlatformAppArn
+        SNS_FCM_PLATFORM_APP_ARN: !Ref SnsFcmPlatformAppArn
+        PUSH_MOCK: !Ref PushMock
         OPS_ALERTS_TOPIC_ARN: !Ref OpsAlertsTopicArn
         CONTACT_FROM_EMAIL: support@nexcortiq.us
         COGNITO_USER_POOL_ID: !Ref ImportedCognitoUserPoolId
         COGNITO_CLIENT_ID: !Ref ImportedCognitoWebClientId
         COGNITO_NATIVE_CLIENT_ID: !Ref ImportedCognitoNativeClientId
+        COGNITO_ISSUER: !Ref ImportedCognitoIssuer
         COGNITO_REGION: !Ref AWS::Region
         CAD_WRITEBACK_ENABLED: "false"
 
@@ -100,6 +137,10 @@ Resources:
     Properties:
       TableName: !Sub "rapid-cortex-field-command-${DeploymentStage}"
       BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
       AttributeDefinitions:
         - AttributeName: agencyId
           AttributeType: S
@@ -110,6 +151,58 @@ Resources:
           KeyType: HASH
         - AttributeName: sk
           KeyType: RANGE
+
+  ResponderCadOutboxDLQ:
+    Type: AWS::SQS::Queue
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      QueueName: !Sub "${ManagedPolicyNamePrefix}-field-cad-outbox-dlq-${DeploymentStage}"
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  ResponderCadOutboxQueue:
+    Type: AWS::SQS::Queue
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      QueueName: !Sub "${ManagedPolicyNamePrefix}-field-cad-outbox-${DeploymentStage}"
+      VisibilityTimeout: 180
+      MessageRetentionPeriod: 345600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ResponderCadOutboxDLQ.Arn
+        maxReceiveCount: 5
+
+  FieldCadTimeoutSweeperDLQ:
+    Type: AWS::SQS::Queue
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      QueueName: !Sub "${ManagedPolicyNamePrefix}-field-cad-sweeper-dlq-${DeploymentStage}"
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  ResponderCadOutboxDlqDepthAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ManagedPolicyNamePrefix}-field-cad-outbox-dlq-${DeploymentStage}"
+      AlarmDescription: NexCort iQ Field CAD reconciliation outbox DLQ has messages requiring supervisor attention
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt ResponderCadOutboxDLQ.QueueName
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If
+        - HasOpsAlertsTopic
+        - - !Ref OpsAlertsTopicArn
+        - !Ref AWS::NoValue
 
   AppManagedPolicyFieldCommand:
     Type: AWS::IAM::ManagedPolicy
@@ -130,14 +223,61 @@ Resources:
             Resource:
               - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/rapid-cortex-field-command-${DeploymentStage}"
               - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/rapid-cortex-field-command-${DeploymentStage}/index/*"
-              - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AuditTable}"
-              - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AuditTable}/index/*"
               - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AgenciesTable}"
               - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AgenciesTable}/index/*"
               - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${IncidentsTable}"
               - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${IncidentsTable}/index/*"
               - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TranscriptsTable}"
               - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TranscriptsTable}/index/*"
+          - !If
+              - HasResponderOpsTable
+              - Sid: FieldResponderOpsParamTable
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:Query
+                  - dynamodb:BatchGetItem
+                  - dynamodb:DescribeTable
+                  - dynamodb:ConditionCheckItem
+                Resource:
+                  - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ResponderOpsTable}"
+                  - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ResponderOpsTable}/index/*"
+              - Sid: FieldResponderOpsDefaultTable
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:Query
+                  - dynamodb:BatchGetItem
+                  - dynamodb:DescribeTable
+                  - dynamodb:ConditionCheckItem
+                Resource:
+                  - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/rapid-cortex-responder-ops-${DeploymentStage}"
+                  - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/rapid-cortex-responder-ops-${DeploymentStage}/index/*"
+          - Sid: FieldAuditAppendOnly
+            Effect: Allow
+            Action:
+              - dynamodb:PutItem
+              - dynamodb:GetItem
+              - dynamodb:Query
+              - dynamodb:ConditionCheckItem
+            Resource:
+              - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AuditTable}"
+              - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AuditTable}/index/*"
+          - !If
+              - HasPreArrivalSessionsTable
+              - Sid: FieldPreArrivalRead
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:Query
+                Resource:
+                  - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${PreArrivalSessionsTable}"
+                  - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${PreArrivalSessionsTable}/index/*"
+              - !Ref AWS::NoValue
           - !If
               - HasIncidentTimelineTable
               - Sid: FieldCommandTimeline
@@ -168,9 +308,53 @@ Resources:
                 Action:
                   - dynamodb:GetItem
                   - dynamodb:Query
+                  - dynamodb:DeleteItem
                 Resource:
                   - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${WebSocketConnectionsTable}"
                   - !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${WebSocketConnectionsTable}/index/*"
+              - !Ref AWS::NoValue
+          - !If
+              - HasWebSocketApi
+              - Sid: FieldWsPostToConnection
+                Effect: Allow
+                Action:
+                  - execute-api:ManageConnections
+                Resource: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${WebSocketApiId}/${DeploymentStage}/POST/@connections/*"
+              - !Ref AWS::NoValue
+          - Sid: FieldCadOutboxSqs
+            Effect: Allow
+            Action:
+              - sqs:SendMessage
+              - sqs:ReceiveMessage
+              - sqs:DeleteMessage
+              - sqs:GetQueueAttributes
+            Resource:
+              - !GetAtt ResponderCadOutboxQueue.Arn
+              - !GetAtt ResponderCadOutboxDLQ.Arn
+              - !GetAtt FieldCadTimeoutSweeperDLQ.Arn
+          - !If
+              - HasSnsApnsPlatformApp
+              - Sid: FieldPushApns
+                Effect: Allow
+                Action:
+                  - sns:CreatePlatformEndpoint
+                  - sns:SetEndpointAttributes
+                  - sns:Publish
+                Resource:
+                  - !Ref SnsApnsPlatformAppArn
+                  - !Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:endpoint/APNS*/*"
+              - !Ref AWS::NoValue
+          - !If
+              - HasSnsFcmPlatformApp
+              - Sid: FieldPushFcm
+                Effect: Allow
+                Action:
+                  - sns:CreatePlatformEndpoint
+                  - sns:SetEndpointAttributes
+                  - sns:Publish
+                Resource:
+                  - !Ref SnsFcmPlatformAppArn
+                  - !Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:endpoint/GCM/*"
               - !Ref AWS::NoValue
           - !If
               - HasOpsAlertsTopic
@@ -195,14 +379,60 @@ Resources:
     Properties:
       CodeUri: ../../apps/api/
       Handler: dist/handlers/field/http.handler
-      # NodeDepsLayer provides node_modules when deployed via lean build (SAM_LEAN_BUILD=1).
-      # Omitted on full builds where node_modules is already in the CodeUri zip.
       Layers: !If
         - HasNodeDepsLayer
         - - !Ref NodeDepsLayerArn
         - !Ref AWS::NoValue
       Policies:
         - !Ref AppManagedPolicyFieldCommand
+
+  FieldCadOutboxWorkerFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+      BuildTarget: build-function
+    Properties:
+      CodeUri: ../../apps/api/
+      Handler: dist/handlers/field/cadReconciliationWorkers.cadOutboxWorkerHandler
+      Timeout: 60
+      Layers: !If
+        - HasNodeDepsLayer
+        - - !Ref NodeDepsLayerArn
+        - !Ref AWS::NoValue
+      Policies:
+        - !Ref AppManagedPolicyFieldCommand
+      Events:
+        OutboxQueueEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt ResponderCadOutboxQueue.Arn
+            BatchSize: 10
+
+  FieldCadTimeoutSweeperFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+      BuildTarget: build-function
+    Properties:
+      CodeUri: ../../apps/api/
+      Handler: dist/handlers/field/cadReconciliationWorkers.cadTimeoutSweeperHandler
+      Timeout: 60
+      DeadLetterQueue:
+        Type: SQS
+        TargetArn: !GetAtt FieldCadTimeoutSweeperDLQ.Arn
+      Layers: !If
+        - HasNodeDepsLayer
+        - - !Ref NodeDepsLayerArn
+        - !Ref AWS::NoValue
+      Policies:
+        - !Ref AppManagedPolicyFieldCommand
+      Events:
+        TimeoutSweepSchedule:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(1 minute)
+            RetryPolicy:
+              MaximumRetryAttempts: 2
 
   FieldCommandHttpIntegration:
     Type: AWS::ApiGatewayV2::Integration
@@ -234,9 +464,55 @@ Resources:
       RouteKey: "ANY /api/field/command/{proxy+}"
       Target: !Sub "integrations/${FieldCommandHttpIntegration}"
 
+  RouteFieldBootstrap:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: "GET /api/field/bootstrap"
+      Target: !Sub "integrations/${FieldCommandHttpIntegration}"
+
+  RouteFieldConfig:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: "ANY /api/field/config"
+      Target: !Sub "integrations/${FieldCommandHttpIntegration}"
+
+  RouteFieldDevicesRoot:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: "ANY /api/field/devices"
+      Target: !Sub "integrations/${FieldCommandHttpIntegration}"
+
+  RouteFieldDevicesProxy:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: "ANY /api/field/devices/{proxy+}"
+      Target: !Sub "integrations/${FieldCommandHttpIntegration}"
+
+  RouteFieldResponderProxy:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: "ANY /api/field/responder/{proxy+}"
+      Target: !Sub "integrations/${FieldCommandHttpIntegration}"
+
+  RouteFieldAdminProxy:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: "ANY /api/field/admin/{proxy+}"
+      Target: !Sub "integrations/${FieldCommandHttpIntegration}"
+
 Outputs:
   FieldCommandTableName:
     Description: Field Command DynamoDB table
     Value: !Sub "rapid-cortex-field-command-${DeploymentStage}"
   FieldCommandHttpFunctionArn:
     Value: !GetAtt FieldCommandHttpFunction.Arn
+  ResponderCadOutboxQueueUrl:
+    Value: !Ref ResponderCadOutboxQueue
+  ResponderCadOutboxDlqUrl:
+    Value: !Ref ResponderCadOutboxDLQ

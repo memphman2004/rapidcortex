@@ -1549,8 +1549,9 @@ Resources:
       Environment:
         Variables:
           # SEC-AUTH-001 remediation: "block" enforces TOTP requirement for PSAP roles.
-          # Switch to "warn" temporarily if bulk enrollment is needed without lockouts.
-          MFA_ENFORCE_MODE: "block"
+          # Set to "warn" for the enrollment grace period so live dispatchers are not locked out.
+          # TODO(SEC-AUTH-001): switch back to "block" once all PSAP users have TOTP enrolled.
+          MFA_ENFORCE_MODE: "warn"
       Policies:
         - Statement:
             Effect: Allow

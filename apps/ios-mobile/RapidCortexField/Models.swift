@@ -140,6 +140,24 @@ struct RCUserClaims {
     let sub: String
     /// Cognito `custom:agencyVertical` (falls back to `custom:vertical`). Never shown in UI.
     let agencyVertical: String?
+    /// Optional Cognito `custom:responder_role` subtype hint (server `MEMBER#` remains authoritative).
+    let responderSubtype: String?
+
+    init(
+        email: String,
+        role: String,
+        agencyId: String,
+        sub: String,
+        agencyVertical: String?,
+        responderSubtype: String? = nil
+    ) {
+        self.email = email
+        self.role = role
+        self.agencyId = agencyId
+        self.sub = sub
+        self.agencyVertical = agencyVertical
+        self.responderSubtype = responderSubtype
+    }
 
     var canonicalRole: String { RoleNormalization.canonicalize(role) }
 
@@ -198,6 +216,7 @@ struct RCUserClaims {
         case "agencyit": return "Agency IT"
         case "analyst": return "Analyst"
         case "auditor": return "Auditor"
+        case "field_responder": return "Field Responder"
         case "rcsuperadmin", "rcadmin": return "NC Admin"
         case "rcitadmin": return "NC IT"
         default:
