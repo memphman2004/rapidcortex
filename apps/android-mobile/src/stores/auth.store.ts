@@ -18,9 +18,10 @@ import {
   type CognitoSession,
   type RCUserContext,
 } from '../services/api/auth';
+import { wipeFieldOutbox } from '../services/field/outbox';
 import { isSafeSoundPublicEnabled } from '../utils/feature-flags';
 
-export type ProductPath = 'safe-sound' | 'venue' | 'campus' | 'command';
+export type ProductPath = 'safe-sound' | 'venue' | 'campus' | 'command' | 'responder';
 
 const SECURE_PRODUCT_PATH_KEY = 'rc_mobile_product_path';
 const SECURE_BIOMETRIC_ENABLED_KEY = 'rc_mobile_biometric_enabled';
@@ -31,7 +32,7 @@ function normalizeStoredProductPath(raw: string | null): ProductPath | null {
   if (raw === 'safe-sound') {
     return isSafeSoundPublicEnabled() ? 'safe-sound' : null;
   }
-  if (raw === 'venue' || raw === 'campus' || raw === 'command') return raw;
+  if (raw === 'venue' || raw === 'campus' || raw === 'command' || raw === 'responder') return raw;
   return null;
 }
 
@@ -164,6 +165,8 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
     } finally {
       clearMemoryAccessToken();
       await deleteSecure(getSecureRefreshTokenKey());
+      // Field v2: queued responder actions are tied to this user — never leak them.
+      await wipeFieldOutbox();
       set({
         session: null,
         user: null,

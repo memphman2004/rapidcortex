@@ -7,7 +7,10 @@
     "resolveJsonModule": true,
     "incremental": true,
     "tsBuildInfoFile": "./.tsbuildinfo",
-    "types": ["node", "aws-lambda", "geojson"]
+    "types": ["node", "aws-lambda", "geojson"],
+    "paths": {
+      "rapid-cortex-shared/*": ["./node_modules/rapid-cortex-shared/dist/*"]
+    }
   },
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.json"],
   "exclude": ["src/**/*.test.ts", "src/**/__tests__/**"]

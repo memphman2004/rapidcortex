@@ -7,6 +7,8 @@ export function loginHrefForProduct(productPath: ProductPath | null): string {
       return '/(auth)/campus-login';
     case 'command':
       return '/(auth)/command-login';
+    case 'responder':
+      return '/(auth)/responder-login';
     case 'safe-sound':
       return '/(auth)/safe-sound-login';
     case 'venue':

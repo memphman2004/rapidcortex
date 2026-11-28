@@ -4,9 +4,17 @@ import axios, {
   type AxiosResponse,
 } from 'axios';
 import Constants from 'expo-constants';
+import { getFieldDeviceId } from '../field/outbox';
+import { getFieldSessionEpoch } from '../field/field-session';
 import { useAuthStore } from '../../stores/auth.store';
 
 const DEFAULT_TIMEOUT_MS = 15_000;
+
+const FIELD_REVOCATION_CODES = new Set(['SESSION_REVOKED', 'DEVICE_REVOKED', 'MEMBERSHIP_INACTIVE']);
+
+function isFieldPath(path: string): boolean {
+  return path.startsWith('/api/field/') || path === '/api/field';
+}
 
 /** RC Translate + language APIs live on AppSam2 / AppSamTranslateStack2 HttpApi. */
 const STACK2_PATH_TESTS: RegExp[] = [
@@ -83,12 +91,35 @@ apiClient.interceptors.request.use(async (config) => {
     config.headers.Authorization = `Bearer ${token}`;
   }
 
+  // Field v2: server validates device + session epoch (revocation) on /api/field/*.
+  if (isFieldPath(path)) {
+    config.headers['X-RC-Device-Id'] = await getFieldDeviceId();
+    const epoch = getFieldSessionEpoch();
+    if (epoch !== null) config.headers['X-RC-Session-Epoch'] = String(epoch);
+  }
+
   return config;
 });
 
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: unknown) => {
+    // Field v2: administrator revoked this session/device/membership → wipe + sign out.
+    if (axios.isAxiosError(error) && error.response?.status === 403) {
+      const data = error.response.data as
+        | { errorCode?: unknown; code?: unknown; message?: unknown }
+        | undefined;
+      const code = String(data?.errorCode ?? data?.code ?? '');
+      if (FIELD_REVOCATION_CODES.has(code) && useAuthStore.getState().session) {
+        const reason =
+          typeof data?.message === 'string' && data.message
+            ? data.message
+            : 'Your field session was revoked by an administrator.';
+        await useAuthStore.getState().signOut();
+        useAuthStore.setState({ error: reason });
+      }
+    }
+
     // Only clear session on authenticated API 401s — never for public/registry probes.
     if (axios.isAxiosError(error) && error.response?.status === 401) {
       const path = String(error.config?.url ?? '');

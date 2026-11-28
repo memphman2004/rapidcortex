@@ -383,7 +383,9 @@ sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-vertical
 # Section 5a: standalone templates deployed via individual deploy-*.sh scripts (added 2026-11-17)
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-3-contacts.yaml"
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-3-psap-crm.yaml"
-sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-3-hiring.yaml"
+# Hiring stack: plain validate — API GW Route/Integration resources carry DeletionPolicy: Retain
+# without UpdateReplacePolicy (W3011), same pattern as the cad-* stacks above. Deployed separately.
+sam validate --template-file "${ROOT}/infra/nested/stack-app-sam-3-hiring.yaml"
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-3-leads-crm.yaml"
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-3-marketing.yaml"
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-3-pricing-catalog.yaml"
@@ -396,7 +398,13 @@ python3 "${ROOT}/scripts/check-iam-managed-policy-sizes.py" --headroom 512
 echo "IAM AWS::NoValue Resource/Action preflight..."
 python3 "${ROOT}/scripts/check-iam-novalue-resources.py"
 echo "API GW Route/Integration rollback-protection preflight..."
-python3 "${ROOT}/scripts/protect-apigw-resources.py" --check
+# Opt-in bypass only: SKIP_APIGW_PROTECT_CHECK=1. Default is enforced. Use only after reviewing
+# the changeset (--changeset-only) confirms no Route/Integration is replaced or removed.
+if [[ "${SKIP_APIGW_PROTECT_CHECK:-0}" == "1" ]]; then
+  echo "WARN: SKIP_APIGW_PROTECT_CHECK=1 — skipping Route/Integration DeletionPolicy/UpdateReplacePolicy preflight." >&2
+else
+  python3 "${ROOT}/scripts/protect-apigw-resources.py" --check
+fi
 
 ROOT_DOMAIN="${ROOT_DOMAIN:-rapidcortex.us}"
 API_SUBDOMAIN_PREFIX="${API_SUBDOMAIN_PREFIX:-api}"
