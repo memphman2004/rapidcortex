@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { evaluateCadPushGate } from "./provider.js";
 import { RestVendorCadAdapter } from "./rest-vendor-adapter.js";
 
-describe("Nexiq CAD vendor adapters", () => {
+describe("NexCort Connect CAD vendor adapters", () => {
   const vendors = ["tyler-new-world", "centralsquare", "hexagon-intergraph", "zetron"] as const;
 
   it.each(vendors)("%s stays fail-closed when write-back is off", async (id) => {

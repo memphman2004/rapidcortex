@@ -60,7 +60,7 @@ export function VisionIntelligenceFeed({
           fontSize: 12,
         }}
       >
-        Connecting iQ Vision™…
+        Connecting NexCort Vision™…
       </div>
     );
   }

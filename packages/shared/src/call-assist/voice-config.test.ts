@@ -14,7 +14,7 @@ import {
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
-describe("Nexiq multi-agency voice config", () => {
+describe("NexCort Connect multi-agency voice config", () => {
   it("interpolates Fulton County 911 without leftover placeholders", () => {
     const spoken = interpolateCallAssistVoice(GENERIC_CALL_ASSIST_OPENING_TEMPLATE, {
       agencyShortName: "Fulton County 911",
@@ -22,7 +22,7 @@ describe("Nexiq multi-agency voice config", () => {
       emergencyLine: "911",
       agencyWebsite: "fulton911.gov",
     });
-    expect(spoken.startsWith("Thank you for calling. I'm Nexiq, an AI assistant.")).toBe(true);
+    expect(spoken.startsWith("Thank you for calling. I'm BellaCort, an AI assistant.")).toBe(true);
     expect(spoken).toContain("911");
     const disclosure = interpolateCallAssistVoice(GENERIC_CALL_ASSIST_DISCLOSURE_TEMPLATE, {
       agencyShortName: "Fulton County 911",
@@ -31,7 +31,7 @@ describe("Nexiq multi-agency voice config", () => {
       agencyWebsite: "fulton911.gov",
     });
     expect(disclosure).toContain("Fulton County 911");
-    expect(disclosure).toContain("Nexiq");
+    expect(disclosure).toContain("NexCort Connect");
     expect(spoken).not.toMatch(/\{\{|\}\}|Kansas City|KCPD/i);
     expect(disclosure).not.toMatch(/\{\{|\}\}|Kansas City|KCPD/i);
   });

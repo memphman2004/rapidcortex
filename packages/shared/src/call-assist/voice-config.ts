@@ -2,7 +2,7 @@ import { z } from "zod";
 import { CALL_ASSIST_LOCALES, MAX_CALL_ASSIST_LOCALES } from "./lex/provisioning-types.js";
 
 /**
- * Per-agency spoken branding for Nexiq.
+ * Per-agency spoken branding for NexCort Connect.
  * Lambda, Lex templates, and Connect flows resolve these at runtime or provision time.
  * Nothing in this object is platform-global — KCPD is one tenant's values, not the product.
  */
@@ -91,12 +91,12 @@ export type CallAssistVoiceVars = {
 
 /** FCC-style AI disclosure: state AI explicitly before any intake question. */
 export const GENERIC_CALL_ASSIST_DISCLOSURE_TEMPLATE =
-  "You are speaking with an AI assistant named Nexiq for {{agencyShortName}}. " +
+  "You are speaking with an AI assistant named NexCort Connect for {{agencyShortName}}. " +
   "This is a non-emergency line. This call is recorded. " +
   "If this is an emergency, say emergency or hang up and dial {{emergencyLine}}.";
 
 export const GENERIC_CALL_ASSIST_OPENING_TEMPLATE =
-  "Thank you for calling. I'm Nexiq, an AI assistant. " +
+  "Thank you for calling. I'm BellaCort, an AI assistant. " +
   "If this is a life-threatening emergency, hang up and dial {{emergencyLine}}. How can I help you today?";
 
 export const GENERIC_CALL_ASSIST_FALLBACK_TEMPLATE =

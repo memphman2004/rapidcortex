@@ -99,7 +99,7 @@ function makeWebhookEvent(opts: {
   };
 }
 
-describe("Nexiq Connect webhook", () => {
+describe("NexCort Connect Connect webhook", () => {
   beforeEach(() => {
     initiateSession.mockReset();
     processUtterance.mockReset();

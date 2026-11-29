@@ -85,7 +85,7 @@ export default function CampusSafetyWithoutAppPage() {
         { href: "/campus-safety-software", label: "NexCort iQ Campus — Full Platform Overview" },
         { href: "/product/campus", label: "Campus Safety Product Details" },
         { href: "/campus-safety-integrations", label: "Campus Safety Integrations" },
-        { href: "/iq-vision", label: "iQ Vision — AI Camera Intelligence" },
+        { href: "/iq-vision", label: "NexCort Vision — AI Camera Intelligence" },
         { href: "/free-60-day-pilot", label: "Apply for a Free 60-Day Pilot" },
         { href: "/contact-sales", label: "Talk with Sales About Campus Safety" },
       ]}

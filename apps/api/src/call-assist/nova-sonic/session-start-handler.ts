@@ -143,6 +143,7 @@ export async function buildNovaSessionStartResult(
     novaSonicEnabled: config?.novaSonicEnabled === true,
     agencyPrompt: agencyPromptWithContext,
     agencyVoiceName,
+    assistantName: config?.callAssistGreeting?.assistantName,
     voiceId: config?.novaSonicVoiceId,
   });
 

@@ -14,7 +14,7 @@ describe("postAgencySopUploadUrl handler", () => {
   });
 
   it("returns 503 when SOP feature is disabled", async () => {
-    delete process.env.ENABLE_SOP_PROTOCOL_AI;
+    process.env.ENABLE_SOP_PROTOCOL_AI = "false";
     vi.resetModules();
     const { handler } = await import("./postAgencySopUploadUrl.js");
     const { invokeHttpHandler, makeAuthenticatedEvent } = await import("../handlerTestUtils.js");

@@ -23,8 +23,8 @@ describe("detectIncidentType handler", () => {
     vi.resetModules();
   });
 
-  it("returns 503 when ENABLE_SOP_PROTOCOL_AI is not true", async () => {
-    delete process.env.ENABLE_SOP_PROTOCOL_AI;
+  it("returns 503 when ENABLE_SOP_PROTOCOL_AI is false", async () => {
+    process.env.ENABLE_SOP_PROTOCOL_AI = "false";
     vi.resetModules();
     const { handler } = await import("./detectIncidentType.js");
     const { invokeHttpHandler, makeAuthenticatedEvent } = await import("../handlerTestUtils.js");

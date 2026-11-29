@@ -69,7 +69,7 @@ export const SIGNAL_EDITIONS: readonly SignalEdition[] = [
     slug: "vol1-no5-iq-vision",
     volume: 1,
     issue: 5,
-    title: "iQ Vision — Scene Intelligence",
+    title: "NexCort Vision — Scene Intelligence",
     subtitle: "See the Scene Before Units Arrive",
     publishDate: "2027-03-01",
     status: "upcoming",

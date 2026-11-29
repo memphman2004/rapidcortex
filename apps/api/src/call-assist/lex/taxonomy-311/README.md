@@ -1,4 +1,4 @@
-# Nexiq — 311 Non-Emergency Lex V2 Full Schema
+# NexCort Connect — 311 Non-Emergency Lex V2 Full Schema
 
 ## File Structure
 

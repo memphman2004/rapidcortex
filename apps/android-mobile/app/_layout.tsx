@@ -130,6 +130,8 @@ function RootLayoutNav() {
         <Stack.Screen name="(venue)" />
         <Stack.Screen name="(campus)" />
         <Stack.Screen name="(command)" />
+        <Stack.Screen name="(responder)" />
+        <Stack.Screen name="(supervisor)" />
         <Stack.Screen
           name="emergency/[eventId]"
           options={{ presentation: 'fullScreenModal', gestureEnabled: false, animation: 'fade' }}

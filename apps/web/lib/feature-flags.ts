@@ -6,5 +6,5 @@ export {
   isRapidVisionWyzeEnabled,
 } from "./runtime-flags";
 
-/** iQ Vision™ Nest stream surfaces (Media / AI writer). Requires Vision + Nest Connect. */
+/** NexCort Vision™ Nest stream surfaces (Media / AI writer). Requires Vision + Nest Connect. */
 export { isRapidVisionNestEnabled } from "./runtime-flags";

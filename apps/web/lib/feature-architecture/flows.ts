@@ -36,8 +36,8 @@ export type FlowDef = {
 export const FEATURE_ARCHITECTURE_FLOWS: FlowDef[] = [
   {
     id: "ca_confirm",
-    title: "Nexiq — post-intake confirmation",
-    vertical: "Nexiq",
+    title: "NexCort Connect — post-intake confirmation",
+    vertical: "NexCort Connect",
     summary:
       "Matches the operator diagram: intake complete → PREFIX-MMDD-XXXX confirmation → parallel speak (NATO) / SMS / RoutingRule engine → notify channels or default supervisor queue.",
     source: "packages/shared/src/call-assist/case-number.ts · routing.ts · session-pipeline.ts",
@@ -61,8 +61,8 @@ export const FEATURE_ARCHITECTURE_FLOWS: FlowDef[] = [
   },
   {
     id: "ca_full",
-    title: "Nexiq — live call path",
-    vertical: "Nexiq",
+    title: "NexCort Connect — live call path",
+    vertical: "NexCort Connect",
     summary:
       "Inbound call → dialog → triage/safety → emergency 911 transfer, human queue, external agency, self-service, or complete session with CAD/RMS draft hooks.",
     source: "session-pipeline.ts · lex/fulfillment-hook.ts · recommendRoute()",
@@ -231,7 +231,7 @@ export const FEATURE_ARCHITECTURE_FLOWS: FlowDef[] = [
   },
   {
     id: "vision",
-    title: "iQ Vision session",
+    title: "NexCort Vision session",
     vertical: "Vision / video",
     summary:
       "Authorized role starts session → KVS / WebRTC → optional transcript worker + SageMaker detector → WebSocket push (data envelope) → dispatcher LIVE tab.",

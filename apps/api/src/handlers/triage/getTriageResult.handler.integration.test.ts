@@ -23,7 +23,7 @@ describe("getTriageResult handler", () => {
   });
 
   it("returns 503 when triage feature is disabled", async () => {
-    delete process.env.ENABLE_NON_EMERGENCY_TRIAGE;
+    process.env.ENABLE_NON_EMERGENCY_TRIAGE = "false";
     vi.resetModules();
     const { handler } = await import("./getTriageResult.js");
     const { invokeHttpHandler, makeAuthenticatedEvent } = await import("../handlerTestUtils.js");

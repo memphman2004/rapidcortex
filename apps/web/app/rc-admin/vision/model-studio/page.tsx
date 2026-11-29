@@ -18,10 +18,10 @@ export default async function ModelTrainingStudioPage() {
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-violet-300">iQ Vision</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-violet-300">NexCort Vision</p>
         <h1 className="text-2xl font-semibold text-white">Model Training Studio</h1>
         <p className="mt-2 max-w-3xl text-sm text-slate-400">
-          RC Admin, RC IT, and RC Superadmin manage datasets and model approval here. Live threat review stays in the dispatcher iQ Vision Command Center.
+          RC Admin, RC IT, and RC Superadmin manage datasets and model approval here. Live threat review stays in the dispatcher NexCort Vision Command Center.
         </p>
       </div>
       <ModelTrainingStudio />

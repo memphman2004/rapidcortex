@@ -62,7 +62,7 @@ function DispatcherVisionPageInner() {
     return (
       <div className="p-4">
         <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-sm text-slate-300">
-          iQ Vision is currently disabled for this environment.
+          NexCort Vision is currently disabled for this environment.
         </div>
       </div>
     );
@@ -91,7 +91,7 @@ function DispatcherVisionPageInner() {
 
 export default function DispatcherVisionPage() {
   return (
-    <Suspense fallback={<div className="p-4 text-sm text-slate-400">Loading iQ Vision…</div>}>
+    <Suspense fallback={<div className="p-4 text-sm text-slate-400">Loading NexCort Vision…</div>}>
       <DispatcherVisionPageInner />
     </Suspense>
   );

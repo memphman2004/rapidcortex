@@ -21,7 +21,7 @@ const springfield = {
   greetingPreviewConfirmed: true,
 };
 
-describe("Nexiq greeting builders", () => {
+describe("NexCort Connect greeting builders", () => {
   it("formats SMS DID for the voice welcome tip", () => {
     expect(formatE164AsUsNational("+18165550199")).toBe("(816) 555-0199");
     expect(appendVoiceSmsChannelTip("Stay on the line.", "+18165550199")).toBe(
@@ -36,7 +36,7 @@ describe("Nexiq greeting builders", () => {
     expect(en).toMatch(/How can I help you today\?/);
     expect(en.match(/How can I help you today\?/g)?.length).toBe(1);
     expect(en).toMatch(
-      /^Thank you for calling\. I'm Nexiq, an AI assistant\. This is the .+ for City of Springfield\./,
+      /^Thank you for calling\. I'm BellaCort, an AI assistant\. This is the .+ for City of Springfield\./,
     );
     expect(en).not.toMatch(/I'll help determine|If you're unsure/i);
     expect(en).not.toMatch(/Kansas City|KCPD/i);
@@ -61,7 +61,7 @@ describe("Nexiq greeting builders", () => {
       },
       "en-US",
     );
-    expect(custom.startsWith("Thank you for calling. I'm Nexiq, an AI assistant.")).toBe(true);
+    expect(custom.startsWith("Thank you for calling. I'm BellaCort, an AI assistant.")).toBe(true);
     expect(custom).toContain("This is Springfield Police Department in City of Springfield.");
 
     const localized = buildGreeting(
@@ -71,7 +71,7 @@ describe("Nexiq greeting builders", () => {
       },
       "es-US",
     );
-    expect(localized.startsWith("Thank you for calling. I'm Nexiq, an AI assistant.")).toBe(true);
+    expect(localized.startsWith("Thank you for calling. I'm BellaCort, an AI assistant.")).toBe(true);
     expect(localized).toContain("Línea de City of Springfield.");
   });
 

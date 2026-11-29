@@ -1,5 +1,5 @@
 /**
- * Client-side alert state for the iQ Vision left-nav pulse.
+ * Client-side alert state for the NexCort Vision left-nav pulse.
  * Each dispatcher receives the same agency WebSocket events; acknowledging
  * an incident clears the pulse on that client's screen.
  */

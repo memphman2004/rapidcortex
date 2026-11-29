@@ -75,7 +75,7 @@ export async function handleSceneIntelRoutes(
   user: UserContext,
 ): Promise<APIGatewayProxyResultV2 | null> {
   if (!env.enableRapidVisionSceneIntel) {
-    return serviceUnavailable("iQ Vision™ Scene Intelligence is disabled");
+    return serviceUnavailable("NexCort Vision™ Scene Intelligence is disabled");
   }
 
   if (rest[0] === "scene-incidents") {

@@ -233,7 +233,7 @@ export function VisionCommandCenter({
         <p className="text-[11px] font-semibold tracking-[0.18em] text-cyan-300">iQ VISION™</p>
         <h1 className="mt-1 text-xl font-semibold text-white">Real-time visual intelligence</h1>
         <p className="mt-1 max-w-3xl text-sm text-slate-400">
-          Incident awareness and camera monitoring for {agencyName}. A machine observation stays unverified until a person reviews it. iQ Vision does not dispatch responders or create CAD incidents.
+          Incident awareness and camera monitoring for {agencyName}. A machine observation stays unverified until a person reviews it. NexCort Vision does not dispatch responders or create CAD incidents.
         </p>
         {reviewQueue ? (
           <p className="mt-2 max-w-3xl text-sm text-amber-100">
@@ -255,7 +255,7 @@ export function VisionCommandCenter({
         </p>
       </header>
 
-      <nav className="flex flex-wrap gap-1 border-b border-slate-800" aria-label="iQ Vision sections">
+      <nav className="flex flex-wrap gap-1 border-b border-slate-800" aria-label="NexCort Vision sections">
         {SECTIONS.map((item) => (
           <button
             key={item.id}
@@ -383,7 +383,7 @@ function CameraGrid({ cameras, loading, detailed = false }: { cameras: RegistryC
   if (cameras.length === 0) {
     return (
       <p className="rounded-lg border border-slate-800 bg-slate-900/50 px-4 py-8 text-sm text-slate-400">
-        No authorized cameras are registered for this agency. iQ Vision does not discover private cameras near an incident.
+        No authorized cameras are registered for this agency. NexCort Vision does not discover private cameras near an incident.
       </p>
     );
   }
@@ -559,7 +559,7 @@ function Analytics({ alerts, cameras }: { alerts: AlertRow[]; cameras: number })
 /**
  * LiveAssistSectionWrapper
  *
- * Mounts the full Live Assist Command Center inside the iQ Vision tab shell.
+ * Mounts the full Live Assist Command Center inside the NexCort Vision tab shell.
  * canVerify is reused as canCoach — only supervisors and admins qualify for both.
  */
 function LiveAssistSectionWrapper({

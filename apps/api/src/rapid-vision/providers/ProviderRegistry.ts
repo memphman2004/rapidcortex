@@ -9,7 +9,7 @@ const demo = new DemoVisionProvider();
 let callerVideo: CallerVideoProvider | null = null;
 
 /**
- * Runtime lookup for iQ Vision™ camera sources.
+ * Runtime lookup for NexCort Vision™ camera sources.
  *
  * Nest / Wyze stay on Connect (`/api/cameras/providers/*`) — they are not VisionProvider
  * values and are never registered here. Caller phone share bridges Live Video (KVS) when

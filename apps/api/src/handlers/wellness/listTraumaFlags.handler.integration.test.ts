@@ -27,7 +27,7 @@ describe("listTraumaFlags handler", () => {
   });
 
   it("returns 503 when wellness is disabled", async () => {
-    delete process.env.ENABLE_DISPATCHER_WELLNESS;
+    process.env.ENABLE_DISPATCHER_WELLNESS = "false";
     process.env.TRAUMA_FLAGS_TABLE = "test-trauma-flags";
     vi.resetModules();
     const { handler } = await import("./listTraumaFlags.js");

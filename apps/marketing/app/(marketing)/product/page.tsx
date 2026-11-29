@@ -92,8 +92,8 @@ export default function ProductOverviewPage() {
         </p>
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {[
-            { href: "/nexiq", label: "NEXiQ — Non-emergency call automation" },
-            { href: "/iq-vision", label: "iQ Vision — AI scene intelligence" },
+            { href: "/nexiq", label: "NexCort Connect — Non-emergency call automation" },
+            { href: "/iq-vision", label: "NexCort Vision — AI scene intelligence" },
             { href: "/cad-interoperability", label: "CAD-to-CAD interoperability hub" },
             { href: "/transit-safety-software", label: "Transit safety software" },
             { href: "/ai-311", label: "AI 311 and city services" },
@@ -117,7 +117,7 @@ export default function ProductOverviewPage() {
             href="/nexiq/savings-calculator"
             className="text-sm font-medium text-sky-300 hover:text-sky-200"
           >
-            NEXiQ workload savings calculator →
+            NexCort Connect workload savings calculator →
           </Link>
           <Link
             href="/modernization-assessment"

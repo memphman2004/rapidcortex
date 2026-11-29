@@ -141,7 +141,7 @@ async function upsertIntent(
         localeId: locale,
         intentId: existingId,
         intentName,
-        description: `Nexiq ${intentName}`,
+        description: `NexCort Connect ${intentName}`,
         sampleUtterances: sampleUtterances.length ? sampleUtterances : undefined,
       }),
     );
@@ -154,7 +154,7 @@ async function upsertIntent(
         botVersion: DRAFT,
         localeId: locale,
         intentName,
-        description: `Nexiq ${intentName}`,
+        description: `NexCort Connect ${intentName}`,
         sampleUtterances: sampleUtterances.length ? sampleUtterances : undefined,
       }),
     );
@@ -227,7 +227,7 @@ export function awsLexModelsPort(): LexModelsPort {
       const out = await lex.send(
         new CreateBotCommand({
           botName: botName.slice(0, 100),
-          description: `Nexiq bot for ${agencyId}`,
+          description: `NexCort Connect bot for ${agencyId}`,
           roleArn: roleArn(),
           dataPrivacy: { childDirected: false },
           idleSessionTTLInSeconds: 300,
@@ -309,7 +309,7 @@ export function awsLexModelsPort(): LexModelsPort {
       const out = await lex.send(
         new CreateBotVersionCommand({
           botId,
-          description: `Nexiq publish ${new Date().toISOString()}`,
+          description: `NexCort Connect publish ${new Date().toISOString()}`,
           botVersionLocaleSpecification,
         }),
       );
@@ -327,7 +327,7 @@ export function awsLexModelsPort(): LexModelsPort {
             botAliasId: existing.botAliasId,
             botAliasName: aliasName,
             botVersion: version,
-            description: `Nexiq live alias for ${agencyId}/${stage}`,
+            description: `NexCort Connect live alias for ${agencyId}/${stage}`,
           }),
         );
         return { botAliasId: existing.botAliasId };
@@ -337,7 +337,7 @@ export function awsLexModelsPort(): LexModelsPort {
           botId,
           botAliasName: aliasName,
           botVersion: version,
-          description: `Nexiq live alias for ${agencyId}/${stage}`,
+          description: `NexCort Connect live alias for ${agencyId}/${stage}`,
         }),
       );
       if (!created.botAliasId) throw new Error(`CreateBotAlias returned no id for ${aliasName}`);

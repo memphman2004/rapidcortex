@@ -11,7 +11,7 @@ describe("PSAP availability notice", () => {
     expect(venue.body.toLowerCase()).toMatch(/not a 911/);
   });
 
-  it("marks PSAP Nexiq after hours", () => {
+  it("marks PSAP NexCort Connect after hours", () => {
     const n = buildPsapAvailabilityNotice({
       product: "psap",
       callAssistOnboarded: true,

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * Preliminary iQ Vision incidents. These are internal review records.
+ * Preliminary NexCort Vision incidents. These are internal review records.
  * Creating one does not create a CAD incident and does not dispatch responders.
  */
 
@@ -183,7 +183,7 @@ export function buildSceneIncident(input: {
       {
         at: createdAt,
         actor: "SYSTEM",
-        text: "Preliminary iQ Vision incident created. Watch-desk notification sent. No CAD incident was created.",
+        text: "Preliminary NexCort Vision incident created. Watch-desk notification sent. No CAD incident was created.",
         verified: true,
       },
     ],

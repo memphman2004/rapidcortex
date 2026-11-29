@@ -1,5 +1,5 @@
 /**
- * NEXiQ City Services — Media Intake
+ * NexCort Connect City Services — Media Intake
  *
  * Types and helpers for citizen-uploaded photo/document attachments.
  * Pre-signed S3 URL generation happens in the API layer; this module

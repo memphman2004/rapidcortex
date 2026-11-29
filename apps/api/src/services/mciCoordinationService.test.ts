@@ -22,16 +22,18 @@ vi.mock("./hospitalRoutingService.js", () => ({
 }));
 
 vi.mock("../repositories/hospitalMciRepository.js", () => ({
-  HospitalMciRepository: vi.fn().mockImplementation(() => ({
-    put: vi.fn().mockResolvedValue(undefined),
-    get: vi.fn(),
-  })),
+  HospitalMciRepository: vi.fn(function HospitalMciRepositoryMock() {
+    return {
+      put: vi.fn().mockResolvedValue(undefined),
+      get: vi.fn(),
+    };
+  }),
 }));
 
 vi.mock("../repositories/auditRepository.js", () => ({
-  AuditRepository: vi.fn().mockImplementation(() => ({
-    create: vi.fn().mockResolvedValue(undefined),
-  })),
+  AuditRepository: vi.fn(function AuditRepositoryMock() {
+    return { create: vi.fn().mockResolvedValue(undefined) };
+  }),
 }));
 
 import { MciCoordinationService } from "./mciCoordinationService.js";

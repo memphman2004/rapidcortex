@@ -1,5 +1,5 @@
 /**
- * NEXiQ City Services — Department Playbook Engine
+ * NexCort Connect City Services — Department Playbook Engine
  *
  * Versioned configuration for each municipal department. Wraps the existing
  * MUNICIPAL_ISSUES / LEX_INTENT_DEPARTMENT routing in municipal-services.ts.

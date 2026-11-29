@@ -5,7 +5,7 @@ import {
 } from "./conversation-memory.js";
 import { extractIntakeFields, utteranceHasCorrectionCue } from "./intake.js";
 
-describe("Nexiq Phase 2 — conversation memory", () => {
+describe("NexCort Connect Phase 2 — conversation memory", () => {
   it("retains prior fields across turns and does not re-collect location", () => {
     const turn1 = applyConversationTurn({
       prior: {},

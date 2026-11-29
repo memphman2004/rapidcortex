@@ -19,7 +19,7 @@ function SectionDivider() {
 }
 
 /**
- * Product demonstrations — CAD bridge, NEXiQ workflow, and Campus Safety.
+ * Product demonstrations — CAD bridge, NexCort Connect workflow, and Campus Safety.
  * Equal visual weight; place after product solution cards.
  */
 export function NewFeaturesSection() {
@@ -31,7 +31,7 @@ export function NewFeaturesSection() {
             See it in action
           </h2>
           <p className="mx-auto mt-4 max-w-3xl text-base leading-relaxed text-[#6A7B9D] md:text-lg">
-            Interactive and recorded demonstrations of CAD interoperability, NEXiQ non-emergency
+            Interactive and recorded demonstrations of CAD interoperability, NexCort Connect non-emergency
             automation, and campus safety reportingbuilt from the same platform agencies evaluate
             in a structured pilot.
           </p>

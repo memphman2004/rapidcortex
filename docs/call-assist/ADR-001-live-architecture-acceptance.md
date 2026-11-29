@@ -19,7 +19,7 @@ A production-readiness checklist assumed a different shape (per-call Fargate `:9
 | Confirmation numbers | `RC-MMDD-XXXX` (and legacy forms) via `case-number.ts` — not `SR-{AGCY}-{timestamp}`. |
 | Nova tools | `transfer_emergency`, `issue_report_number`, `save_intake_fields`, `request_human`. 311 intake is **Lex taxonomy**, not Nova SR tools. |
 | Fallback signaling | Connect contact attributes (`novaSonicFallbackToLex`, `voiceEngine`) — not a required EventBridge hop for the working path. |
-| Nexiq opening | Short identity: `NEXIQ_OPENING_GREETING`. City / non-emergency disclosure comes from **agency / FALLBACK greeting templates** spoken by telephony — do not rewrite the live short opener without a voice E2E. |
+| NexCort Connect opening | Short identity: `NEXIQ_OPENING_GREETING`. City / non-emergency disclosure comes from **agency / FALLBACK greeting templates** spoken by telephony — do not rewrite the live short opener without a voice E2E. |
 | SMS DID | Live may still share an origination number; product rule is Call Assist must not own Pre-Arrival iQ `+13198358230` long-term. Changing the live stack param is an ops cutover, not a silent code default flip. |
 | Nova gateway deploy | Opt-in via `NovaSonicGatewayImageUri` + VPC/subnets. Empty = intentional Lex/Polly-only (current live). |
 | Dynamo TTL | Template enables `expiresAt` on **create**. Imported live table may have TTL off until an explicit ops enable (`scripts/enable-call-assist-table-ttl.sh`) — do not auto-enable in deploy. |

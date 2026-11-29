@@ -1,5 +1,6 @@
 import { useColorScheme } from 'react-native';
-import { MIN_RESPONDER_TOUCH_DP } from '@/services/field/responder-logic';
+import { MIN_RESPONDER_TOUCH_DP, resolveFieldScheme } from '@/services/field/responder-logic';
+import { hydrateFieldPreferences, useFieldPreferencesStore } from '@/stores/field-preferences.store';
 
 export interface FieldPalette {
   background: string;
@@ -49,9 +50,12 @@ const LIGHT: FieldPalette = {
   onAccent: '#FFFFFF',
 };
 
-/** Follows the system light/dark setting (gloves/sunlight vs night shift). */
+/** Light/dark per the user's Appearance setting (System / Light / Dark). */
 export function useFieldPalette(): FieldPalette {
-  return useColorScheme() === 'light' ? LIGHT : DARK;
+  hydrateFieldPreferences();
+  const preference = useFieldPreferencesStore((s) => s.appearance);
+  const system = useColorScheme();
+  return resolveFieldScheme(preference, system) === 'light' ? LIGHT : DARK;
 }
 
 /** Minimum touch height for primary responder controls (gloved use). */

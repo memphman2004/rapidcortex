@@ -4,7 +4,7 @@
  * LiveCameraFeed
  *
  * Center panel: displays the live video stream from an authorized body-worn camera.
- * Uses the same KVS WebRTC viewer infrastructure as iQ Vision's VisionStreamPlayer.
+ * Uses the same KVS WebRTC viewer infrastructure as NexCort Vision's VisionStreamPlayer.
  *
  * Safety:
  *   - Synthetic feeds always display a prominent warning banner

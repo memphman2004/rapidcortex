@@ -15,6 +15,7 @@ import {
   nextAssignmentActions,
   type AssignmentAction,
 } from '@/services/field/responder-logic';
+import { deriveMobileIncidentCode } from '@/services/field/mobile-incident-code';
 import { useBootstrapStore, type ActionResult } from '@/stores/bootstrap.store';
 import { CadSyncBadge, FieldButton, FieldSheet } from './FieldUi';
 import { FIELD_TOUCH_HEIGHT, statusColor, useFieldPalette } from './field-theme';
@@ -47,6 +48,9 @@ export function AssignmentCard({
       <Text style={[styles.cardTitle, { color: p.textPrimary }]}>
         {assignment.incidentType ?? 'Assignment'}
         {assignment.priority ? `  ·  P${assignment.priority}` : ''}
+      </Text>
+      <Text style={[styles.cardMeta, { color: p.textSecondary, fontWeight: '700', letterSpacing: 1 }]}>
+        {deriveMobileIncidentCode(assignment.incidentId)}
       </Text>
       {assignment.locationSummary ? (
         <Text style={[styles.cardMeta, { color: p.textSecondary }]}>{assignment.locationSummary}</Text>

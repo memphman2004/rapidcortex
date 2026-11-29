@@ -393,7 +393,7 @@ export const env = {
   ng911AssistTable: process.env.NG911_ASSIST_TABLE?.trim() ?? "",
   ng911DiversionMockSms: process.env.NG911_DIVERSION_MOCK_SMS === "true",
   /**
-   * Nexiq — non-emergency AI call management. Operational default on when unset.
+   * NexCort Connect — non-emergency AI call management. Operational default on when unset.
    * CAD push / RMS draft / demo mode / recording remain fail-closed.
    */
   enableCallAssist: featureEnabled("ENABLE_CALL_ASSIST"),
@@ -456,7 +456,7 @@ export const env = {
   vaultLocationIndexTable: process.env.VAULT_LOCATION_INDEX_TABLE?.trim() ?? "",
   vaultIngestionJobsTable: process.env.VAULT_INGESTION_JOBS_TABLE?.trim() ?? "",
   vaultIngestBucket: process.env.VAULT_INGEST_BUCKET?.trim() ?? "",
-  /** iQ Vision™ — AI visual intelligence. Default on when unset. */
+  /** NexCort Vision™ — AI visual intelligence. Default on when unset. */
   enableRapidVision: featureEnabled("ENABLE_RAPID_VISION"),
   enableRapidVisionNest: featureEnabled("ENABLE_RAPID_VISION_NEST"),
   enableRapidVisionCallerVideo: featureEnabled("ENABLE_RAPID_VISION_CALLER_VIDEO"),
@@ -465,7 +465,7 @@ export const env = {
   enableRapidVisionRekognition: featureEnabled("ENABLE_RAPID_VISION_REKOGNITION"),
   enableRapidVisionTranscript: featureEnabled("ENABLE_RAPID_VISION_TRANSCRIPT"),
   /**
-   * iQ Vision™ AI Scene Intelligence — proactive camera alerts.
+   * NexCort Vision™ AI Scene Intelligence — proactive camera alerts.
    * Spec alias ENABLE_VISION_AI. Nested under ENABLE_RAPID_VISION. Default on.
    */
   enableRapidVisionSceneIntel:

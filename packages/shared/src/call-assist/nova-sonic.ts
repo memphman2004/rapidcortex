@@ -1,5 +1,5 @@
 /**
- * Nova 2 Sonic session protocol for Nexiq.
+ * Nova 2 Sonic session protocol for NexCort Connect.
  *
  * Bedrock model ID is `amazon.nova-2-5-sonic` (InvokeModelWithBidirectionalStream, on-demand).
  * Nova 2 Sonic (`amazon.nova-2-sonic-v1:0`) is the previous model. Same price, weaker instruction following.
@@ -84,8 +84,8 @@ export function checkEmergencyKeywords(
  * Kept for the LEX_POLLY engine and for test stubs that call this directly.
  * Do NOT use this for novaSonicEnabled=true — it lacks the v2 intake protocol.
  */
-export function defaultNovaSonicSystemPrompt(agencyAppend?: string | null): string {
-  const base = systemPromptForAgency(agencyAppend);
+export function defaultNovaSonicSystemPrompt(agencyAppend?: string | null, assistantName?: string | null): string {
+  const base = systemPromptForAgency(agencyAppend, { assistantName });
   return `${base}
 
 The telephony system spoke the opening greeting before this session.
@@ -487,6 +487,8 @@ export function decideCallAssistVoiceEngine(input: {
   novaSonicEnabled?: boolean | null;
   agencyPrompt?: string | null;
   agencyVoiceName?: string | null;
+  /** Agency-chosen assistant name (greeting config). Unset or invalid = BellaCort. */
+  assistantName?: string | null;
   voiceId?: string | null;
 }): VoiceEngineDecision {
   const fallback = { novaSonicFallbackToLex: true as const };
@@ -496,7 +498,11 @@ export function decideCallAssistVoiceEngine(input: {
   if (input.novaSonicEnabled !== true) {
     return { voiceEngine: "LEX_POLLY", reason: "not_enabled", ...fallback };
   }
-  const systemPrompt = formatCallAssistConversationalSystemPrompt(input.agencyVoiceName ?? "");
+  const systemPrompt = formatCallAssistConversationalSystemPrompt(
+    input.agencyVoiceName ?? "",
+    undefined,
+    input.assistantName,
+  );
   const agencyExtra = input.agencyPrompt?.trim();
   return {
     voiceEngine: "NOVA_SONIC",

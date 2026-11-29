@@ -69,7 +69,7 @@ function Overview({ onOpen }: { onOpen: () => void }) {
   return (
     <section className="space-y-3">
       <p className="max-w-3xl text-sm text-slate-400">
-        Training is separate from live monitoring. Dispatchers review alerts in iQ Vision. This studio does not open Scene Incidents from a search result, and it does not create CAD records.
+        Training is separate from live monitoring. Dispatchers review alerts in NexCort Vision. This studio does not open Scene Incidents from a search result, and it does not create CAD records.
       </p>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
         {stats.map(([label, value]) => (

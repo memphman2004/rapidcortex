@@ -62,8 +62,8 @@ describe("ResponseGenerator", () => {
 describe("conversational system prompt v2", () => {
   it("interpolates agency voice name and keeps example-based persona rules", () => {
     const body = formatCallAssistConversationalSystemPrompt("Kansas City Police");
-    expect(body).toContain("You are Nexiq");
-    expect(body).toContain("NEX-ik");
+    expect(body).toContain("You are BellaCort");
+    expect(body).toContain("BELL-ah-kort");
     expect(body).toContain("Kansas City Police");
     expect(body).toContain("Kansas City Police will follow up.");
     expect(body).not.toContain("{{agency.voice.name}}");

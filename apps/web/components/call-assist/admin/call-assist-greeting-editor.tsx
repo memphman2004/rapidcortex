@@ -2,6 +2,9 @@
 
 import { useMemo, useState } from "react";
 import {
+  ASSISTANT_NAME,
+  ASSISTANT_NAME_MAX_LENGTH,
+  assistantNameSchema,
   buildEscalationAnnouncement,
   buildGreeting,
   DEFAULT_LINE_DESCRIPTION,
@@ -12,6 +15,7 @@ import {
   type EscalationMode,
   type GreetingMode,
 } from "rapid-cortex-shared";
+import { isCallAssistAssistantNameEnabled } from "@/lib/runtime-flags";
 
 type Props = {
   config: Record<string, unknown>;
@@ -22,7 +26,7 @@ type Props = {
 const MODE_LABELS: { id: GreetingMode; label: string; hint: string }[] = [
   { id: "hang_up", label: "Hang up and call 911", hint: "Required phrasing in some jurisdictions." },
   { id: "stay_on_line", label: "Stay on the line", hint: "Recommended when NexCort iQ can detect and escalate." },
-  { id: "custom", label: "Custom", hint: "Full text. Use {cityName} and {agencyName}." },
+  { id: "custom", label: "Custom", hint: "Full text. Use {cityName}, {agencyName} and {assistantName}." },
 ];
 
 const ESCALATION_LABELS: { id: EscalationMode; label: string; hint: string; premium?: boolean }[] = [
@@ -40,6 +44,7 @@ export function CallAssistGreetingEditor({ config, pending, onSave }: Props) {
     connectEmergencyQueueArn: config.connectEmergencyQueueArn as string | undefined,
   });
   const [mode, setMode] = useState<GreetingMode | null>(null);
+  const [assistantName, setAssistantName] = useState<string | null>(null);
   const [cityName, setCityName] = useState<string | null>(null);
   const [agencyName, setAgencyName] = useState<string | null>(null);
   const [lineDescription, setLineDescription] = useState<string | null>(null);
@@ -57,6 +62,7 @@ export function CallAssistGreetingEditor({ config, pending, onSave }: Props) {
     () => ({
       ...stored,
       mode: mode ?? stored.mode,
+      assistantName: assistantName ?? stored.assistantName ?? "",
       cityName: cityName ?? stored.cityName,
       agencyName: agencyName ?? stored.agencyName,
       lineDescription: lineDescription ?? stored.lineDescription ?? DEFAULT_LINE_DESCRIPTION,
@@ -76,6 +82,7 @@ export function CallAssistGreetingEditor({ config, pending, onSave }: Props) {
     [
       stored,
       mode,
+      assistantName,
       cityName,
       agencyName,
       lineDescription,
@@ -97,6 +104,10 @@ export function CallAssistGreetingEditor({ config, pending, onSave }: Props) {
   const blocked = greetingActivationBlockedReason({ ...draft, greetingPreviewConfirmed: true });
   const ready = isCallAssistGreetingReady(draft);
   const transferMode = draft.escalationMode !== "announce_and_end";
+  const assistantNameCheck = assistantNameSchema.safeParse((draft.assistantName ?? "").trim());
+  const assistantNameError = !isCallAssistAssistantNameEnabled() || assistantNameCheck.success
+    ? null
+    : (assistantNameCheck.error.issues[0]?.message ?? "Invalid name");
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -116,6 +127,24 @@ export function CallAssistGreetingEditor({ config, pending, onSave }: Props) {
             </span>
           </label>
         ))}
+        {isCallAssistAssistantNameEnabled() ? (
+          <label className="block text-[12px] text-slate-400">
+            Assistant name
+            <input
+              className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-white"
+              value={draft.assistantName ?? ""}
+              maxLength={ASSISTANT_NAME_MAX_LENGTH}
+              onChange={(e) => setAssistantName(e.target.value)}
+              placeholder={`${ASSISTANT_NAME} (default)`}
+              aria-invalid={assistantNameError ? true : undefined}
+            />
+            <span className={`mt-1 block text-[11px] ${assistantNameError ? "text-red-400" : "text-slate-500"}`}>
+              {assistantNameError ??
+                "What callers hear the AI call itself. Leave blank to use BellaCort. Letters, spaces, hyphens and apostrophes only. It always says it is an AI assistant."}
+            </span>
+          </label>
+
+        ) : null}
         <label className="block text-[12px] text-slate-400">
           City name
           <input
@@ -153,7 +182,7 @@ export function CallAssistGreetingEditor({ config, pending, onSave }: Props) {
               onChange={(e) => setCustomGreetingText(e.target.value)}
             />
             <span className="mt-1 block text-[11px] text-slate-500">
-              {(draft.customGreetingText ?? "").length}/2000 · {"{cityName}"} and {"{agencyName}"} are interpolated.
+              {(draft.customGreetingText ?? "").length}/2000 · {"{cityName}"}, {"{agencyName}"} and {"{assistantName}"} are interpolated.
             </span>
           </label>
         ) : null}
@@ -257,14 +286,14 @@ export function CallAssistGreetingEditor({ config, pending, onSave }: Props) {
         <p className="text-[11px] uppercase tracking-wide text-slate-500">Escalation</p>
         <p className="text-sm text-slate-100">{escalationEn || "(silent — no announcement)"}</p>
         {!ready || blocked ? (
-          <p className="text-[12px] text-amber-300">{blocked ?? "City and agency name are required before Nexiq can go live."}</p>
+          <p className="text-[12px] text-amber-300">{blocked ?? "City and agency name are required before NexCort Connect can go live."}</p>
         ) : (
           <p className="text-[12px] text-emerald-400">Ready. Save to apply this greeting to every call, operator, and language.</p>
         )}
         <button
           type="button"
           className="rounded bg-sky-700 px-3 py-1.5 text-[12px] text-white disabled:opacity-50"
-          disabled={pending || !draft.cityName.trim() || !draft.agencyName.trim()}
+          disabled={pending || !draft.cityName.trim() || !draft.agencyName.trim() || Boolean(assistantNameError)}
           onClick={() => onSave({ ...draft, greetingPreviewConfirmed: true })}
         >
           Save and confirm preview

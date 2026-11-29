@@ -97,7 +97,7 @@ const TIERS = [
       "Everything in Professional, plus:",
       "Full CAD Read + Write Integration",
       "Incident Command Center",
-      "Nexiq Intelligence Dashboard",
+      "NexCort Connect Intelligence Dashboard",
       "Pre-Arrival iQ (configurable)",
       "Dedicated Success Manager",
       "4hr priority support",
@@ -165,7 +165,7 @@ const TABLE_SECTIONS: TableSection[] = [
   {
     label: "AI & Intelligence",
     rows: [
-      { feature: "Nexiq Intelligence Dashboard", starter: "—", professional: "—", command: "✓", enterprise: "✓" },
+      { feature: "NexCort Connect Intelligence Dashboard", starter: "—", professional: "—", command: "✓", enterprise: "✓" },
       { feature: "IQ Vision Scene Intelligence", starter: "—", professional: "Add-on", command: "Add-on", enterprise: "✓" },
       { feature: "Live Translation (125+ languages)", starter: "Add-on", professional: "Add-on", command: "Add-on", enterprise: "Add-on" },
       { feature: "Predictive Dispatch Insights", starter: "—", professional: "—", command: "Add-on", enterprise: "✓" },

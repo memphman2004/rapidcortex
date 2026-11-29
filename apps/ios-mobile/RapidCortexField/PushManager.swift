@@ -44,15 +44,13 @@ final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDel
         }
         let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         let osVersion = UIDevice.current.systemVersion
-        let deviceName = UIDevice.current.model
 
         try? await RCAPIClient.shared.registerResponderDevice(
             deviceId: EncryptedOutboxStore.shared.deviceId,
-            platform: "ios",
             pushToken: token,
             appVersion: appVersion,
             osVersion: osVersion,
-            deviceName: deviceName
+            biometricEnrolled: true
         )
     }
 

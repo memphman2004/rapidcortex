@@ -1,5 +1,5 @@
 /**
- * NEXiQ City Services — Competitive Matrix
+ * NexCort Connect City Services — Competitive Matrix
  *
  * Market positioning data against primary 311 platform competitors.
  * Used by the sales/admin UI and onboarding wizard to highlight

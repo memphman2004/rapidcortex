@@ -1,11 +1,11 @@
 /**
- * iQ Vision™ data types.
- * Product name: iQ Vision™ (formerly NexiQ Vision / Rapid Vision / NexCort iQ Connect).
+ * NexCort Vision™ data types.
+ * Product name: NexCort Vision™ (formerly NexiQ Vision / Rapid Vision / NexCort iQ Connect).
  * Wire identifiers keep RAPID_VISION_* / rapid-vision.* for compatibility.
  */
 
-export const RAPID_VISION_PRODUCT_NAME = "iQ Vision™";
-export const RAPID_VISION_PRODUCT_NAME_ASCII = "iQ Vision";
+export const RAPID_VISION_PRODUCT_NAME = "NexCort Vision™";
+export const RAPID_VISION_PRODUCT_NAME_ASCII = "NexCort Vision";
 
 export type VisionProvider =
   | "rtsp"

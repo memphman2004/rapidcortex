@@ -1,5 +1,5 @@
 /**
- * NEXiQ City Services — Open311 GeoReport v2 Adapter
+ * NexCort Connect City Services — Open311 GeoReport v2 Adapter
  *
  * Converts between our internal CallAssistCallRecord format and the
  * Open311 GeoReport v2 standard used by most US municipalities.

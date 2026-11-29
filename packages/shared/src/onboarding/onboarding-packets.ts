@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { normalizeSessionRole } from "../auth/rapid-cortex-roles.js";
+import { campusMatrixRoleFromRole, normalizeSessionRole } from "../auth/rapid-cortex-roles.js";
 
 export const ONBOARDING_PACKET_VERTICALS = [
   "campus",
@@ -46,7 +46,9 @@ const ROLE_PACKET_VERTICAL: Record<string, OnboardingPacketVertical> = {
 
 /** RC operators see every vertical folder. Vertical admins see only theirs. */
 export function onboardingPacketVerticalsForRole(role: string): OnboardingPacketVertical[] {
-  const normalized = String(normalizeSessionRole(role)).toLowerCase();
+  // Campus tokens are product-suffixed (`campus_admin_k12`, …); resolve to the family first.
+  const campusFamily = campusMatrixRoleFromRole(role);
+  const normalized = (campusFamily ?? String(normalizeSessionRole(role))).toLowerCase();
   if (RC_PACKET_ROLES.has(normalized)) {
     return [...ONBOARDING_PACKET_VERTICALS];
   }

@@ -43,7 +43,7 @@ export default function TransitSafetySoftwarePage() {
         },
         {
           title: "AI-assisted situational awareness",
-          body: "Where camera infrastructure is available, iQ Vision can extend transit security visibility by generating AI observations from video streams at stations and facilities. This complements the incident reporting platform with scene-level intelligence for security operations.",
+          body: "Where camera infrastructure is available, NexCort Vision can extend transit security visibility by generating AI observations from video streams at stations and facilities. This complements the incident reporting platform with scene-level intelligence for security operations.",
         },
         {
           title: "Deployment alongside existing transit operations",
@@ -74,7 +74,7 @@ export default function TransitSafetySoftwarePage() {
       ]}
       relatedLinks={[
         { href: "/product/transit", label: "NexCort iQ Transit — Product Overview" },
-        { href: "/iq-vision", label: "iQ Vision — AI Camera Intelligence" },
+        { href: "/iq-vision", label: "NexCort Vision — AI Camera Intelligence" },
         { href: "/campus-safety-software", label: "NexCort iQ Campus Safety" },
         { href: "/free-60-day-pilot", label: "Apply for a Free 60-Day Pilot" },
         { href: "/contact-sales", label: "Talk with Sales About Transit Safety" },

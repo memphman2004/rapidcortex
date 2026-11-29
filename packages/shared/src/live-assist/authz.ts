@@ -1,7 +1,7 @@
 /**
  * Live Assist authorization helpers.
  *
- * Uses the same user-context shape as the rest of the iQ Vision platform.
+ * Uses the same user-context shape as the rest of the NexCort Vision platform.
  * Supervisors and agency admins can initiate coaching; dispatchers can view.
  */
 import type { UserContext } from "../types.js";

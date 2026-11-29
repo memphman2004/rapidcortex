@@ -70,7 +70,7 @@ const QUESTION_LIBRARY: QuestionTemplate[] = [
   // NG911
   { id: "q_ng_1", category: "ng911", question: "What is the difference between NG911 and AI dispatch assistance?" },
   { id: "q_ng_2", category: "ng911", question: "What software helps agencies transition to NG911?" },
-  // NEXiQ
+  // NexCort Connect
   { id: "q_nx_1", category: "nexiq", question: "How can police departments automate non-emergency calls?" },
   { id: "q_nx_2", category: "nexiq", question: "What AI can handle police non-emergency line calls?" },
   { id: "q_nx_3", category: "nexiq", question: "How can cities add AI to 311 services?" },
@@ -85,7 +85,7 @@ const QUESTION_LIBRARY: QuestionTemplate[] = [
   // Transit
   { id: "q_transit_1", category: "transit", question: "What software helps transit agencies manage safety incidents?" },
   { id: "q_transit_2", category: "transit", question: "What is the best transit safety management platform?" },
-  // iQ Vision
+  // NexCort Vision
   { id: "q_vision_1", category: "iq_vision", question: "What AI platforms provide security camera incident detection?" },
   { id: "q_vision_2", category: "iq_vision", question: "Can existing security cameras support AI incident detection?" },
   { id: "q_vision_3", category: "iq_vision", question: "Which public safety platforms provide AI camera incident monitoring?" },
@@ -113,11 +113,11 @@ const CATEGORY_LABELS: Record<TestCategory, string> = {
   "911_psap": "911 / PSAP",
   cad_interop: "CAD Interop",
   ng911: "NG911",
-  nexiq: "NEXiQ",
+  nexiq: "NexCort Connect",
   campus: "Campus",
   venue: "Venue",
   transit: "Transit",
-  iq_vision: "iQ Vision",
+  iq_vision: "NexCort Vision",
 };
 
 const RESULT_CONFIG: Record<VisibilityResult, { label: string; color: string; short: string }> = {

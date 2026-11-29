@@ -19,7 +19,7 @@ function asVisionEvent(message: AgencyWebSocketMessage): VisionWebSocketEvent | 
 }
 
 /**
- * Agency-wide WebSocket listener: pulse iQ Vision in the left nav when a live
+ * Agency-wide WebSocket listener: pulse NexCort Vision in the left nav when a live
  * critical Scene Intelligence alert. Mounted from the dispatch and dashboard shells.
  */
 function pulseFor(alert: Pick<VisionSceneAlert, "eventId" | "incidentId" | "severity" | "status">) {

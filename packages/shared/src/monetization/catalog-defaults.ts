@@ -162,7 +162,7 @@ export function defaultAddOnSeed(now: string): Record<MonetizationAddOnId, impor
     ),
     call_assist: mk(
       "call_assist",
-      "Nexiq (Non-Emergency)",
+      "NexCort Connect (Non-Emergency)",
       "AI-assisted non-emergency intake, greetings, callbacks, and operator console.",
     ),
     pre_arrival: mk(
@@ -172,7 +172,7 @@ export function defaultAddOnSeed(now: string): Record<MonetizationAddOnId, impor
     ),
     rapid_vision: mk(
       "rapid_vision",
-      "iQ Vision™",
+      "NexCort Vision™",
       "Scene intelligence over authorized cameras — observations and LIVE transcripts.",
     ),
     rc_translate: mk(

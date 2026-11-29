@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
@@ -15,6 +15,13 @@ const validBody = JSON.stringify({
 
 describe("submitContactSalesLeadUpstream", () => {
   const envSnapshot = { ...process.env };
+
+  beforeEach(() => {
+    // Ambient shell/CI upstream bases must not leak into routing assertions.
+    for (const name of Object.keys(process.env)) {
+      if (name.startsWith("API_UPSTREAM_BASE")) delete process.env[name];
+    }
+  });
 
   afterEach(() => {
     vi.unstubAllGlobals();

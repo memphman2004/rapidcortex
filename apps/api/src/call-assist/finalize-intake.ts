@@ -266,7 +266,7 @@ export async function finalizeCallAssistIntake(opts: {
     await deliverNotifySms(
       opts.agencyId,
       route.destination.notifyPhones,
-      `Nexiq ${confirmationNumber} → ${route.departmentId}: ${incidentType ?? "intake"}`,
+      `NexCort Connect ${confirmationNumber} → ${route.departmentId}: ${incidentType ?? "intake"}`,
       session.sessionId,
     );
   }

@@ -15,7 +15,7 @@ Sections are ordered by risk and frequency of change:
 4. **Hospital** — capacity/routing portal
 5. **Venue** — event/arena operations vertical
 6. **Transit** — bus / rail / ferry operations vertical
-7. **Nexiq** — non-emergency AI intake only (not 911 dispatch)
+7. **NexCort Connect** — non-emergency AI intake only (not 911 dispatch)
 
 ### Design decisions that matter most
 
@@ -931,9 +931,9 @@ This role is the most restricted. The UI should feel like a customer service inb
 | 20 | transit_supervisor | Transit |
 | 21 | transit_security | Transit |
 | 22 | transit_operator | Transit |
-| 23 | call_assist_admin | Nexiq |
-| 24 | call_assist_supervisor | Nexiq |
-| 25 | call_assist_operator | Nexiq |
+| 23 | call_assist_admin | NexCort Connect |
+| 24 | call_assist_supervisor | NexCort Connect |
+| 25 | call_assist_operator | NexCort Connect |
 
 **Campus product variants:** each of Admin / Supervisor / Security / Dispatch / Counselor / Faculty exists as `*_K12` and `*_HIGHERED`. Legacy unsuffixed `CAMPUS_*` aliases to K-12.
 
@@ -981,11 +981,11 @@ Transit is a product vertical, not a PSAP. Electric-blue ops chrome (`#3b82f6`).
 
 ---
 
-# SECTION 7 — NEXIQ ROLES (NON-EMERGENCY ONLY)
+# SECTION 7 — NexCort Connect ROLES (NON-EMERGENCY ONLY)
 
-Nexiq–only tenants buy the non-emergency AI product. They must **never** land on the 911 dispatcher dashboard, CAD queue, or incident workspace.
+NexCort Connect–only tenants buy the non-emergency AI product. They must **never** land on the 911 dispatcher dashboard, CAD queue, or incident workspace.
 
-**Visual theme:** Deep navy (`#0f1117`), **teal** accent, header strip: **NEXIQ — NON-EMERGENCY — NOT A 911 DISPATCH CONSOLE**.
+**Visual theme:** Deep navy (`#0f1117`), **teal** accent, header strip: **NexCort Connect — NON-EMERGENCY — NOT A 911 DISPATCH CONSOLE**.
 
 **Dashboards:** `/app/call-assist/{admin|supervisor|operator}` plus shared `/app/call-assist/live`, `/qa`, `/analytics`, `/records`, `/demo`, `/sessions/{id}`.
 
@@ -993,7 +993,7 @@ JWT `custom:role` is snake_case (`call_assist_operator`). Cognito groups: `CALL_
 
 PSAP roles (`dispatcher`, `supervisor`, `agencyadmin`) still use `/{jurisdiction}/call-assist` as a **module** on the 911 console. These three roles are a **separate product shell**.
 
-## call_assist_operator — Nexiq Operator
+## call_assist_operator — NexCort Connect Operator
 
 **Home:** `/app/call-assist/operator`
 
@@ -1003,7 +1003,7 @@ PSAP roles (`dispatcher`, `supervisor`, `agencyadmin`) still use `/{jurisdiction
 
 **Cannot:** 911 dispatcher dashboard, incident table, CAD connector, supervisor QA, admin config, demo runner.
 
-## call_assist_supervisor — Nexiq Supervisor
+## call_assist_supervisor — NexCort Connect Supervisor
 
 **Home:** `/app/call-assist/supervisor`
 
@@ -1013,13 +1013,13 @@ PSAP roles (`dispatcher`, `supervisor`, `agencyadmin`) still use `/{jurisdiction
 
 **Cannot:** 911 dispatcher/supervisor workspaces, CAD approval queue, agency admin, greeting/knowledge CMS.
 
-## call_assist_admin — Nexiq Admin
+## call_assist_admin — NexCort Connect Admin
 
 **Home:** `/app/call-assist/admin`
 
 **Nav:** Configuration, live calls, QA, analytics, records, demo runner, users.
 
-**Can:** tenant Nexiq config, greeting, knowledge, prompts, retention, records requests, demo scenarios, invite Nexiq users for the same agency.
+**Can:** tenant NexCort Connect config, greeting, knowledge, prompts, retention, records requests, demo scenarios, invite NexCort Connect users for the same agency.
 
 **Cannot:** 911 dispatcher dashboard, billing revenue, Lex bot fleet (`call_assist.bots.manage` stays RC-internal).
 

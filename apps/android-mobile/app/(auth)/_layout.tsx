@@ -24,12 +24,17 @@ export default function AuthLayout() {
     return <Redirect href="/(command)" />;
   }
 
+  if (isAuthenticated && productPath === 'responder') {
+    return <Redirect href="/(responder)" />;
+  }
+
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="safe-sound-login" />
       <Stack.Screen name="venue-login" />
       <Stack.Screen name="campus-login" />
       <Stack.Screen name="command-login" />
+      <Stack.Screen name="responder-login" />
     </Stack>
   );
 }

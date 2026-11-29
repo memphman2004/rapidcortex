@@ -99,7 +99,7 @@ describe("311 SMS message formatter", () => {
     expect(splitIntoSegments(welcome)).toEqual([welcome]);
   });
 
-  it("extracts Nexiq confirmation numbers", () => {
+  it("extracts NexCort Connect confirmation numbers", () => {
     expect(extractConfirmationFromText("Your report number is KC-1001-7M4R.")).toBe("KC-1001-7M4R");
   });
 
@@ -117,7 +117,7 @@ describe("311 SMS message formatter", () => {
 
 describe("311 SMS media labels", () => {
   it("maps road damage labels to pothole", async () => {
-    const { inferCategoryFromSceneLabels } = await import("../media-labels.js");
+    const { inferCategoryFromSceneLabels } = await import("./media-labels.js");
     expect(inferCategoryFromSceneLabels(["Road", "Damage", "Asphalt"])).toBe("POTHOLE");
     expect(inferCategoryFromSceneLabels(["Fire", "Smoke"])).toBeNull();
   });

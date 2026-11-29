@@ -36,7 +36,7 @@ vi.mock("../lib/env.js", async (importOriginal) => {
 
 import { processCallAssistRetentionPass } from "./callAssistRetention.js";
 
-describe("Nexiq retention executor", () => {
+describe("NexCort Connect retention executor", () => {
   beforeEach(() => {
     listTenantConfigs.mockReset();
     listSessions.mockReset();

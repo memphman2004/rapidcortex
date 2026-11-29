@@ -20,10 +20,10 @@ const PRODUCTS = [
     Icon: Headphones,
   },
   {
-    name: "NEXiQ Non-Emergency",
+    name: "NexCort Connect Non-Emergency",
     body: "Conversational intelligence for non-emergency and city services.",
     href: "/nexiq",
-    cta: "NEXiQ",
+    cta: "NexCort Connect",
     Icon: Building2,
   },
   {
@@ -34,10 +34,10 @@ const PRODUCTS = [
     Icon: School,
   },
   {
-    name: "iQ Vision",
+    name: "NexCort Vision",
     body: "Video intelligence and incident awareness from connected cameras.",
     href: "/iq-vision",
-    cta: "iQ Vision",
+    cta: "NexCort Vision",
     Icon: Eye,
   },
   {

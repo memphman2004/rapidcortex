@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pipelineSourceIdForIntelSource } from "../pipeline-source.js";
+import { pipelineSourceIdForIntelSource } from "./pipeline-source.js";
 
 describe("pipelineSourceIdForIntelSource", () => {
   it("maps known civic / federal hosts onto Rapid iQ source ids", () => {

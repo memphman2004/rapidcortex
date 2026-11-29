@@ -1,5 +1,5 @@
 /**
- * NEXiQ City Services — Service Execution Engine
+ * NexCort Connect City Services — Service Execution Engine
  *
  * Wraps the existing municipal routing (municipalRouteOverride, classifyMunicipalIssue)
  * with playbook metadata and enriched resolution guidance.

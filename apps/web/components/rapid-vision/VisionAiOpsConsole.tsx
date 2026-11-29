@@ -19,7 +19,7 @@ const CONFIG_ROLES = new Set([
 ]);
 
 export function VisionAiOpsConsole({
-  title = "iQ Vision AI",
+  title = "NexCort Vision AI",
   subtitle = "AI surfaces camera alerts. Staff confirm every action — nothing auto-dispatches.",
 }: {
   title?: string;

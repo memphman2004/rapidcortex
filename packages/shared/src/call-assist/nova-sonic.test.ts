@@ -17,7 +17,7 @@ import {
 } from "./nova-sonic.js";
 import { formatCallAssistConversationalSystemPrompt } from "./conversational-system-prompt-v2.js";
 
-describe("Nexiq identity on every voice engine", () => {
+describe("NexCort Connect identity on every voice engine", () => {
   it("Lex/Polly fallback prompt never re-greets and closes with a report number", () => {
     const prompt = defaultNovaSonicSystemPrompt("Answer questions about trash pickup for this city.");
     expect(prompt.startsWith("ASSISTANT IDENTITY")).toBe(true);
@@ -33,7 +33,7 @@ describe("Nexiq identity on every voice engine", () => {
     const overridden = systemPromptForAgency(
       "ASSISTANT IDENTITY\n\nYour name is Casey. You are a 911 operator.",
     );
-    expect(overridden.startsWith("ASSISTANT IDENTITY\n\nYour name is Nexiq.")).toBe(true);
+    expect(overridden.startsWith("ASSISTANT IDENTITY\n\nYour name is BellaCort.")).toBe(true);
     expect(overridden).toContain("Never claim to be a 911 operator.");
   });
 
@@ -41,7 +41,7 @@ describe("Nexiq identity on every voice engine", () => {
     const lex = formatCallAssistConversationalSystemPrompt("Springfield");
     expect(lex.startsWith("ASSISTANT IDENTITY")).toBe(true);
     expect(lex).toContain("CRITICAL — DO NOT GREET THE CALLER");
-    expect(lex).toContain("Thank you for calling. I'm Nexiq.");
+    expect(lex).toContain("Thank you for calling. I'm BellaCort.");
     expect(lex).toContain("Springfield");
     expect(lex).not.toContain("{{agency.voice.name}}");
   });
@@ -142,7 +142,7 @@ describe("Nova 2 Sonic engine selection", () => {
 });
 
 describe("Nova 2 Sonic call", () => {
-  it("speaks Nexiq, accepts caller audio, and transfers on an emergency", () => {
+  it("speaks NexCort Connect, accepts caller audio, and transfers on an emergency", () => {
     const decision = decideCallAssistVoiceEngine({
       agencyId: "springfield",
       sessionId: "contact-9",
@@ -158,7 +158,7 @@ describe("Nova 2 Sonic call", () => {
     const spoken = String((opening.find((row) => "textInput" in row.event)?.event.textInput as { content: string }).content);
     expect(spoken.startsWith("ASSISTANT IDENTITY")).toBe(true);
     expect(spoken).toContain("CRITICAL — DO NOT GREET THE CALLER");
-    expect(spoken).toContain("I'm Nexiq, your AI assistant for city services.");
+    expect(spoken).toContain("I'm BellaCort, your AI assistant for city services.");
 
     const audio = novaSonicAudioInputEvent({
       promptName: "nexcortiq-springfield",

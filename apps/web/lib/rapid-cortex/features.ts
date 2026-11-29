@@ -576,7 +576,7 @@ const RAPID_CORTEX_FEATURES_BASE: RapidCortexFeatureBase[] = [
   },
   {
     id: "iq_vision",
-    label: "iQ Vision™",
+    label: "NexCort Vision™",
     category: "media_evidence",
     description: "Scene intelligence over authorized cameras with observations and LIVE transcripts.",
     planAvailability: fromPricing("add_on", "add_on", "add_on", "add_on"),

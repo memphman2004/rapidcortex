@@ -1271,8 +1271,8 @@ export const ADDON_CATALOG: AddonDefinition[] = [
 
   withLegacyIncludedInPlans({
     key: "call_assist.module",
-    name: "Nexiq — Non-Emergency AI Call Management",
-    category: "Nexiq",
+    name: "NexCort Connect — Non-Emergency AI Call Management",
+    category: "NexCort Connect",
     description:
       "AI-assisted non-emergency answering, intake, triage, warm transfer, and supervisor monitor. Emergency 911 handling is never in scope — Safety Engine transfers immediately.",
     billingType: "monthly",
@@ -1283,8 +1283,8 @@ export const ADDON_CATALOG: AddonDefinition[] = [
   }),
   withLegacyIncludedInPlans({
     key: "call_assist.cad_integration",
-    name: "Nexiq CAD Push Integration",
-    category: "Nexiq",
+    name: "NexCort Connect CAD Push Integration",
+    category: "NexCort Connect",
     description:
       "Human-reviewed CAD push via CADProvider (Motorola PremierOne first). Dual fail-closed with platform CAD write-back.",
     billingType: "monthly",
@@ -1295,8 +1295,8 @@ export const ADDON_CATALOG: AddonDefinition[] = [
   }),
   withLegacyIncludedInPlans({
     key: "call_assist.rms_integration",
-    name: "Nexiq RMS Draft Integration",
-    category: "Nexiq",
+    name: "NexCort Connect RMS Draft Integration",
+    category: "NexCort Connect",
     description: "Human-reviewed RMS report drafts. Live Records filing stays fail-closed until validated.",
     billingType: "monthly",
     monthlyPrice: 1500,
@@ -1306,8 +1306,8 @@ export const ADDON_CATALOG: AddonDefinition[] = [
   }),
   withLegacyIncludedInPlans({
     key: "call_assist.tty_accommodation",
-    name: "Nexiq TTY/TDD Routing",
-    category: "Nexiq",
+    name: "NexCort Connect TTY/TDD Routing",
+    category: "NexCort Connect",
     description: "TTY/TDD detection from telephony attributes with SMS fallback routing.",
     billingType: "monthly",
     monthlyPrice: 500,
@@ -1317,8 +1317,8 @@ export const ADDON_CATALOG: AddonDefinition[] = [
   }),
   withLegacyIncludedInPlans({
     key: "call_assist.external_routing",
-    name: "Nexiq External Agency Transfer Routing",
-    category: "Nexiq",
+    name: "NexCort Connect External Agency Transfer Routing",
+    category: "NexCort Connect",
     description: "Warm-transfer to 311, parks, water, and other external agencies with a spoken summary.",
     billingType: "monthly",
     monthlyPrice: 750,
@@ -1328,8 +1328,8 @@ export const ADDON_CATALOG: AddonDefinition[] = [
   }),
   withLegacyIncludedInPlans({
     key: "call_assist.demo_runner",
-    name: "Nexiq Evaluation Demo Runner",
-    category: "Nexiq",
+    name: "NexCort Connect Evaluation Demo Runner",
+    category: "NexCort Connect",
     description: "Seeded scenario library executed against the live Safety/Triage/Intake pipeline.",
     billingType: "monthly",
     monthlyPrice: 0,
@@ -1474,7 +1474,7 @@ export const ADDON_CATALOG: AddonDefinition[] = [
     name: "Facility cameras — Standard",
     category: "Feature Add-Ons",
     description:
-      "ONVIF/RTSP facility camera pack (up to 10 cameras) for campus/venue/transit registries and video wall tiles. Not Nest/Wyze Connect and not iQ Vision™ scene AI.",
+      "ONVIF/RTSP facility camera pack (up to 10 cameras) for campus/venue/transit registries and video wall tiles. Not Nest/Wyze Connect and not NexCort Vision™ scene AI.",
     billingType: "monthly",
     monthlyPrice: 500,
     oneTimePrice: 0,
@@ -1485,7 +1485,7 @@ export const ADDON_CATALOG: AddonDefinition[] = [
     name: "Facility cameras — Professional",
     category: "Feature Add-Ons",
     description:
-      "Multi-zone facility camera pack (up to 50 cameras) for larger sites. Registry + wall routing when an incident is tied to a zone. Distinct from iQ Vision™ AI.",
+      "Multi-zone facility camera pack (up to 50 cameras) for larger sites. Registry + wall routing when an incident is tied to a zone. Distinct from NexCort Vision™ AI.",
     billingType: "monthly",
     monthlyPrice: 1500,
     oneTimePrice: 0,
@@ -1496,7 +1496,7 @@ export const ADDON_CATALOG: AddonDefinition[] = [
     name: "Facility cameras — Enterprise",
     category: "Feature Add-Ons",
     description:
-      "Large multi-site facility camera deployments with dedicated KVS streaming capacity. Distinct from Nest/Wyze Connect and iQ Vision™ scene AI.",
+      "Large multi-site facility camera deployments with dedicated KVS streaming capacity. Distinct from Nest/Wyze Connect and NexCort Vision™ scene AI.",
     billingType: "monthly",
     monthlyPrice: 4000,
     oneTimePrice: 0,
@@ -1515,7 +1515,7 @@ export const ADDON_CATALOG: AddonDefinition[] = [
   }),
   withLegacyIncludedInPlans({
     key: "vision.iq_vision",
-    name: "iQ Vision™",
+    name: "NexCort Vision™",
     category: "Vision & Cameras",
     description:
       "Scene intelligence over authorized live cameras — observations, LIVE transcripts, and dispatcher review. Standalone from Nest/Wyze Connect and facility camera packs.",
@@ -1604,7 +1604,7 @@ export const ADDON_CATALOG: AddonDefinition[] = [
     name: "Command Intelligence",
     category: "Communications Intelligence",
     description:
-      "Communications operations intelligence for supervisors and command staff — call volume, Nexiq containment, translation breakdown, repeat locations, and drill-down. Distinct from Incident Command Dashboard.",
+      "Communications operations intelligence for supervisors and command staff — call volume, NexCort Connect containment, translation breakdown, repeat locations, and drill-down. Distinct from Incident Command Dashboard.",
     billingType: "monthly",
     monthlyPrice: 1500,
     oneTimePrice: 0,

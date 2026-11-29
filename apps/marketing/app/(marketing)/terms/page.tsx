@@ -129,7 +129,7 @@ export default function TermsOfUsePage() {
             voluntary and not a condition of purchase.
           </li>
           <li>
-            <span className="text-slate-300">Public-safety / iQ Vision™ SMS:</span> transactional texts
+            <span className="text-slate-300">Public-safety / NexCort Vision™ SMS:</span> transactional texts
             related to (1) one-time camera consent requests to property owners who enrolled an eligible
             Ring™ or Nest™ device in Rapid Vision™, when a participating agency requests temporary live
             camera access for a nearby active emergency; and (2) dispatcher-initiated, incident-specific

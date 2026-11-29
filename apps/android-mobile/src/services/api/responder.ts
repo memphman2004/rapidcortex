@@ -114,8 +114,24 @@ export interface FieldBootstrap {
   serverTime: string;
 }
 
+/** One row of the supervisor offer picker (`GET /api/field/responder/incidents`). */
+export interface ResponderIncidentSummary {
+  incidentId: string;
+  /** Short field reference, e.g. `MI-7K3-Q9X` — distinct from the incident ID and CAD number. */
+  mobileCode: string;
+  incidentNumber?: string;
+  incidentType: string;
+  priority: string;
+  status: string;
+  addressLine: string | null;
+  assignedUnitCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ResponderIncidentProjection {
   incidentId: string;
+  mobileCode: string;
   incidentNumber?: string;
   incidentType: string;
   priority: string;
@@ -430,6 +446,12 @@ export async function offerAssignment(
     body,
   );
   return { ...res.data, httpStatus: res.status };
+}
+
+/** Active incidents a supervisor can offer a unit to (requires `responder.assignments.manage`). */
+export async function listOfferableIncidents(): Promise<ResponderIncidentSummary[]> {
+  const res = await get<{ items: ResponderIncidentSummary[] }>('/api/field/responder/incidents');
+  return res.data.items ?? [];
 }
 
 export async function listResponderUnits(): Promise<UnitAvailability[]> {

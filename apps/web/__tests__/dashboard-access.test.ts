@@ -30,6 +30,9 @@ const DASHBOARD_ROLES = RAPID_CORTEX_ROLES.filter(
   (role) =>
     role !== "hospitaladmin" &&
     role !== "hospitalstaff" &&
+    // Not jurisdiction roles: they have their own product homes (covered below).
+    role !== "salescontractor" &&
+    role !== "field_responder" &&
     !role.startsWith("campus_") &&
     !role.startsWith("venue_") &&
     !role.startsWith("hospital_") &&
@@ -80,6 +83,11 @@ describe("dashboard access", () => {
         PREFIX_BY_ROLE[role]!,
       ),
     ).toBe("ok");
+  });
+
+  it("sends salescontractor and field_responder to their product homes, not a jurisdiction", () => {
+    expect(defaultDashboardHrefForRole("salescontractor", JURISDICTION)).toBe("/sales");
+    expect(defaultDashboardHrefForRole("field_responder", JURISDICTION)).toBe("/responder");
   });
 
   it("allows explicit per-user dashboard override", () => {

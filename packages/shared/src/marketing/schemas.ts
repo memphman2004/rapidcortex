@@ -223,7 +223,7 @@ export const QUOTE_REQUEST_PRODUCT_LABELS: Record<QuoteRequestProduct, string> =
   call_assist_ai: "Call Assist AI — voice + transcription",
   cad_integration: "CAD Integration (read / write)",
   iq_vision: "IQ Vision — scene intelligence",
-  nexiq_intelligence: "Nexiq Intelligence Dashboard",
+  nexiq_intelligence: "NexCort Connect Intelligence Dashboard",
   pre_arrival_iq: "Pre-Arrival iQ",
   ai_311: "311 AI call handling",
   qa_coaching: "Supervisor QA & coaching tools",

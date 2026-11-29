@@ -39,7 +39,7 @@ describe("GetAgencyConfigForNumber Connect start", () => {
     expect(result.ani).toBe("+18165550100");
     expect(result.language).not.toBe("es");
     expect(result.language).not.toBe("en");
-    expect(result.greetingText.startsWith("Thank you for calling. I'm Nexiq, an AI assistant.")).toBe(true);
+    expect(result.greetingText.startsWith("Thank you for calling. I'm BellaCort, an AI assistant.")).toBe(true);
     expect(result.openingLine).toBe("");
     expect(result.voiceEngine).toBe("LEX_POLLY");
     const nova = buildConnectStartResult({

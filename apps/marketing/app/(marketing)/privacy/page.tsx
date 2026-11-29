@@ -55,7 +55,7 @@ export default function PrivacyPolicyPage() {
           Mobile phone numbers and SMS opt-in/consent data collected for NexCort iQ SMS programs —
           including (1) optional one-to-one Business Communications SMS with customers or prospects
           who expressly opt in on website forms or during a documented conversation with a NexCort iQ
-          sales advisor or other authorized representative, (2) iQ Vision™ camera-consent texts, and
+          sales advisor or other authorized representative, (2) NexCort Vision™ camera-consent texts, and
           (3) dispatcher-initiated incident texts — are used only to deliver those messages, honor
           STOP/HELP requests, and operate, secure, and audit the service. Providing a phone number
           alone is not SMS consent for Business Communications. Message frequency varies.{" "}
@@ -70,7 +70,7 @@ export default function PrivacyPolicyPage() {
         <h2 className="text-base font-semibold text-white">Who this applies to</h2>
         <p>
           Visitors to our public website, account holders, agency personnel who access the operational application on
-          behalf of a municipality, PSAP, or regional center, and Ring™ Device Owners who enroll in iQ Vision™
+          behalf of a municipality, PSAP, or regional center, and Ring™ Device Owners who enroll in NexCort Vision™
           through the Ring™ Appstore.
         </p>
       </section>
@@ -86,7 +86,7 @@ export default function PrivacyPolicyPage() {
             <span className="text-slate-300">Mobile and SMS data:</span> mobile phone numbers, SMS
             opt-in/opt-out status, message delivery metadata, and consent records related to NexCort iQ
             SMS programs (including Business Communications SMS opt-ins from contact and demo forms,
-            iQ Vision™ camera-consent texts, and dispatcher-initiated incident texts). Website
+            NexCort Vision™ camera-consent texts, and dispatcher-initiated incident texts). Website
             Business Communications opt-ins may include consent status, timestamp, disclosure version,
             form source, and associated phone number.
           </li>
@@ -174,7 +174,7 @@ export default function PrivacyPolicyPage() {
           <strong className="font-medium text-slate-200">Business Communications SMS</strong> between
           authorized NexCort iQ representatives (including sales advisors) and customers or prospective
           customers who expressly opt in on website contact or demo-request forms, or who provide
-          documented conversational consent; (2) iQ Vision™ camera-consent requests to enrolled Ring™
+          documented conversational consent; (2) NexCort Vision™ camera-consent requests to enrolled Ring™
           or Nest™ device owners; and (3) dispatcher-initiated, incident-specific texts authorized by a
           participating public safety agency. Business Communications messages may include responses to
           inquiries, demo scheduling, meeting reminders, requested product follow-up, and support — not
@@ -194,7 +194,7 @@ export default function PrivacyPolicyPage() {
       <section id="ring" className="space-y-3">
         <h2 className="text-base font-semibold text-white">Ring™ integration and live video handling</h2>
         <p>
-          For Ring™-connected workflows (iQ Vision™), NexCort iQ is designed for live operational viewing
+          For Ring™-connected workflows (NexCort Vision™), NexCort iQ is designed for live operational viewing
           only. We do not record, retain, or store Ring™ video in NexCort iQ systems (retention period: 0 days).{" "}
           <strong className="font-medium text-slate-200">Ring™ Device Owners</strong> enroll by enabling Rapid
           Vision™ in the Ring™ Appstore and completing device-owner sign-in when Ring™ shows Pending. Linking uses
@@ -248,7 +248,7 @@ export default function PrivacyPolicyPage() {
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-white">Consent, opt-out, and withdrawal</h2>
         <p>
-          Ring™ Device Owners manage enrollment through the Ring™ Appstore and may disconnect iQ Vision™ in
+          Ring™ Device Owners manage enrollment through the Ring™ Appstore and may disconnect NexCort Vision™ in
           Ring™ at any time. Per-incident video sharing requires a separate Allow on each SMS request; owners may
           Decline or Stop Sharing without disconnecting the app. Agency users provide consent through account
           onboarding terms and can opt out of non-essential data processing through account settings or support

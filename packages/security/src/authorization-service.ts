@@ -6,6 +6,9 @@ import {
 } from "rapid-cortex-shared/auth/rapid-cortex-roles";
 import { isAgencyRole, isRcInternalOperator, isRcsuperadmin } from "rapid-cortex-shared/tenancy/principal";
 import type { AgencyRole, UserContext, UserRole } from "rapid-cortex-shared/types";
+
+/** Fields permission checks read. Narrower than UserContext so callers that carry only identity fields type-check. */
+type AuthzSubject = { role: string; agencyId: string; userId: string };
 import {
   ALL_PERMISSIONS,
   defaultPermissionForRole,
@@ -103,7 +106,7 @@ function resolveRoleAlias(role: UserRole | string): UserRole {
  */
 export class AuthorizationService {
   canAccessAdminRoutes(user: UserContext): boolean {
-    return user.role === "agencyadmin" || user.role === "agencyit" || isRcsuperadmin(user);
+    return user.role === "agencyadmin" || user.role === "agencyit" || isRcsuperadmin({ role: user.role as UserRole, agencyId: user.agencyId });
   }
 
   /** Operational supervisor workspaces (dispatcher oversight). */
@@ -113,7 +116,7 @@ export class AuthorizationService {
     return (
       role === "supervisor" ||
       role === "agencyadmin" ||
-      isRcsuperadmin(user)
+      isRcsuperadmin({ role: user.role as UserRole, agencyId: user.agencyId })
     );
   }
 
@@ -123,11 +126,11 @@ export class AuthorizationService {
 
   /** Platform agency list/create — RC internal operators (not agency tenants). */
   canManageAgencies(user: UserContext): boolean {
-    return isRcsuperadmin(user) || isRcInternalOperator(user.role);
+    return isRcsuperadmin({ role: user.role as UserRole, agencyId: user.agencyId }) || isRcInternalOperator(user.role);
   }
 
   canCreateInvite(user: UserContext, targetAgencyId: string): boolean {
-    if (isRcsuperadmin(user)) return true;
+    if (isRcsuperadmin({ role: user.role as UserRole, agencyId: user.agencyId })) return true;
     if (!user.agencyId || user.agencyId !== targetAgencyId) return false;
     if (user.role === "agencyadmin") return true;
     // Campus / venue admins manage staff invites inside their own tenant.
@@ -138,8 +141,8 @@ export class AuthorizationService {
     return false;
   }
 
-  assertAgencyAdminManagingSameAgency(user: UserContext, targetAgencyId: string): void {
-    if (isRcsuperadmin(user)) return;
+  assertAgencyAdminManagingSameAgency(user: AuthzSubject, targetAgencyId: string): void {
+    if (isRcsuperadmin({ role: user.role as UserRole, agencyId: user.agencyId })) return;
     if (user.role === "agencyadmin" && user.agencyId === targetAgencyId) return;
     if (resolveCampusMatrixRole(String(user.role)) === "CAMPUS_ADMIN" && user.agencyId === targetAgencyId) {
       return;
@@ -172,7 +175,7 @@ export class AuthorizationService {
   }
 
   canManageHospitalUsers(user: UserContext, hospitalId: string): boolean {
-    if (isRcsuperadmin(user)) return true;
+    if (isRcsuperadmin({ role: user.role as UserRole, agencyId: user.agencyId })) return true;
     if (user.role === "agencyadmin" && user.agencyId) return true;
     const role = migrateLegacyRapidCortexRoleTokenValue(user.role) ?? user.role;
     if (
@@ -186,7 +189,7 @@ export class AuthorizationService {
   }
 
   requireRole(user: UserContext, allowed: UserRole[]): void {
-    if (isRcsuperadmin(user)) return;
+    if (isRcsuperadmin({ role: user.role as UserRole, agencyId: user.agencyId })) return;
     if (!allowed.includes(user.role)) {
       const err = new Error("FORBIDDEN_ROLE");
       (err as Error & { statusCode?: number }).statusCode = 403;
@@ -208,8 +211,8 @@ export class AuthorizationService {
    * Mirror this check in UI route guards so the server-side denial path is
    * never the first signal a user sees.
    */
-  canPerform(user: UserContext, permission: Permission | string): boolean {
-    if (isRcsuperadmin(user)) return true;
+  canPerform(user: AuthzSubject, permission: Permission | string): boolean {
+    if (isRcsuperadmin({ role: user.role as UserRole, agencyId: user.agencyId })) return true;
     const permissionKey = String(permission);
     const rawRole = String(user.role ?? "").trim();
     const campusRole = resolveCampusMatrixRole(rawRole);
@@ -269,7 +272,7 @@ export class AuthorizationService {
    *   auth.assertCanPerform(user, "qa.scorecards_create");
    *   // ... proceed with handler logic
    */
-  assertCanPerform(user: UserContext, permission: Permission | string): void {
+  assertCanPerform(user: AuthzSubject, permission: Permission | string): void {
     if (this.canPerform(user, permission)) return;
     const err = new Error("FORBIDDEN_PERMISSION") as Error & {
       statusCode?: number;

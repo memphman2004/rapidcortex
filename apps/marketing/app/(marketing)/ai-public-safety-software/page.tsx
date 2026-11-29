@@ -73,7 +73,7 @@ export default function AiPublicSafetySoftwarePage() {
         },
       ]}
       relatedLinks={[
-        { href: "/product/core", label: "NexCort iQ Core — 911 Centers / PSAPs" },
+        { href: "/product/core", label: "NexCort Core — 911 Centers / PSAPs" },
         { href: "/public-safety-intelligence", label: "Public safety intelligence platform" },
         { href: "/911-dispatch-software", label: "911 dispatch software" },
         { href: "/psap-software", label: "PSAP software" },
@@ -81,7 +81,7 @@ export default function AiPublicSafetySoftwarePage() {
         { href: "/cad-integration", label: "CAD integration overview" },
         { href: "/cad-interoperability", label: "CAD-to-CAD interoperability" },
         { href: "/campus-safety-software", label: "Campus safety software" },
-        { href: "/iq-vision", label: "iQ Vision AI camera intelligence" },
+        { href: "/iq-vision", label: "NexCort Vision AI camera intelligence" },
         { href: "/free-60-day-pilot", label: "Free 60-Day Pilot Program" },
       ]}
       faq={[

@@ -58,9 +58,11 @@ describe("synthetic upload rules", () => {
     const stamped = validateStudioImage(png(1024, 1024), "image/png", marksFromDetectedText(["12:01:05"]));
     expect(stamped.ok).toBe(false);
     if (!stamped.ok) expect(stamped.reason).toContain("timestamp");
-    const branded = validateStudioImage(png(1024, 1024, "iQ Vision"), "image/png");
+    const branded = validateStudioImage(png(1024, 1024, "NexCort Vision"), "image/png");
     expect(branded.ok).toBe(false);
-    if (!branded.ok) expect(branded.reason).toContain("iQ Vision");
+    if (!branded.ok) expect(branded.reason).toContain("NexCort Vision");
+    // Legacy watermark text from images generated before the rename must still be caught.
+    expect(validateStudioImage(png(1024, 1024, "iQ Vision"), "image/png").ok).toBe(false);
     const labeled = validateStudioImage(png(1024, 1024), "image/png", marksFromDetectedText(["EXIT"]));
     expect(labeled.ok).toBe(false);
     if (!labeled.ok) expect(labeled.reason).toContain("not accepted");

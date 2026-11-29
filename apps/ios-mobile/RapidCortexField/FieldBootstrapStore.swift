@@ -18,15 +18,15 @@ final class FieldBootstrapStore: ObservableObject {
     var sessionEpoch: Int? { bootstrap?.sessionEpoch }
 
     var grantedPermissions: Set<String> {
-        Set(bootstrap?.grantedPermissions ?? [])
+        Set(bootstrap?.permissionsGranted ?? [])
     }
 
     var authorityMode: CadAuthorityMode {
-        bootstrap?.agencyConfig.authorityMode ?? .localAuthoritative
+        bootstrap?.agencyAuthorityMode ?? .localAuthoritative
     }
 
     var assignedUnitId: String? {
-        bootstrap?.assignedUnitId ?? unitAvailability?.unitId
+        bootstrap?.memberProfile?.assignedUnitId ?? unitAvailability?.unitId
     }
 
     private init() {}
@@ -83,8 +83,8 @@ final class FieldBootstrapStore: ObservableObject {
             errorBanner = nil
 
             BiometricLockManager.shared.applyAgencyPolicy(
-                timeoutSeconds: dto.agencyConfig.inactivityTimeoutSeconds,
-                biometricRequired: dto.agencyConfig.biometricLockRequired
+                timeoutSeconds: dto.inactivityLockSec,
+                biometricRequired: true
             )
 
             ensureDefaultActiveMode(
@@ -108,7 +108,8 @@ final class FieldBootstrapStore: ObservableObject {
     func refreshAssignments() async {
         do {
             let latest = try await RCAPIClient.shared.listResponderAssignments(includeCompleted: false)
-            assignments = latest
+            assignments = latest.items
+            if let unit = latest.unitAvailability { unitAvailability = unit }
             errorBanner = nil
         } catch {
             // Preserve last known assignments when offline.
@@ -247,7 +248,8 @@ final class FieldBootstrapStore: ObservableObject {
                 actionId: actionId,
                 availability: state,
                 expectedVersion: expectedVersion,
-                reason: reason
+                reason: reason,
+                deviceId: EncryptedOutboxStore.shared.deviceId
             )
             unitAvailability = out.unitAvailability
             errorBanner = nil

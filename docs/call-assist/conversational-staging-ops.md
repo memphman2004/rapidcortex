@@ -1,4 +1,4 @@
-# Nexiq conversational staging ops
+# NexCort Connect conversational staging ops
 
 Operational polish on the existing Connect → Lex/Nova path. No second orchestrator.
 
@@ -41,10 +41,10 @@ Tune Nova/Lex endpointing from staging deltas before raising the traffic percent
 
 ## AI disclosure
 
-Opening / disclosure copy must say **AI** explicitly before the first intake question (FCC-oriented). Generic and KCPD templates lead with “AI assistant named Nexiq” / “I'm Nexiq, an AI assistant.”
+Opening / disclosure copy must say **AI** explicitly before the first intake question (FCC-oriented). Generic and KCPD templates lead with “AI assistant named NexCort Connect” / “I'm BellaCort, an AI assistant.”
 
 ## Dispatcher handoff
 
 `buildTransferSummary` (safety-gate) emits a single-line screen-pop:
 
-`Agency Nexiq transfer | Type: … | Address: … | Caller: … | Language: … | Turns: … | Reason: … | Last: "…" | Full transcript in contact attributes.`
+`Agency NexCort Connect transfer | Type: … | Address: … | Caller: … | Language: … | Turns: … | Reason: … | Last: "…" | Full transcript in contact attributes.`

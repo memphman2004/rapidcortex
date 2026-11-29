@@ -12,7 +12,7 @@ function getServerSnapshot() {
   return empty;
 }
 
-/** Subscribe to iQ Vision left-nav pulse state. */
+/** Subscribe to NexCort Vision left-nav pulse state. */
 export function useIqVisionNavAlert() {
   return useSyncExternalStore(
     subscribeIqVisionNavAlerts,

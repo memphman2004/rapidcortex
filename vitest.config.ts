@@ -8,28 +8,42 @@ export default defineConfig({
   // Ensure globs (`apps/**`, `packages/**`) resolve from the repo root when Vitest is launched from app workspaces (e.g. `apps/web`).
   root: repoRoot,
   resolve: {
-    alias: {
-      "@": path.resolve(repoRoot, "apps/web"),
-      "rapid-cortex-integrations/cad": path.resolve(repoRoot, "packages/integrations/cad/index.ts"),
-      "rapid-cortex-shared/auth/rapid-cortex-roles": path.resolve(
-        repoRoot,
-        "packages/shared/src/auth/rapid-cortex-roles.ts",
-      ),
-      "rapid-cortex-shared/tenancy/principal": path.resolve(
-        repoRoot,
-        "packages/shared/src/tenancy/principal.ts",
-      ),
-      "rapid-cortex-shared/dist/tenancy/principal": path.resolve(
-        repoRoot,
-        "packages/shared/src/tenancy/principal.ts",
-      ),
-      "rapid-cortex-shared/types": path.resolve(repoRoot, "packages/shared/src/types.ts"),
-      "rapid-cortex-shared/pinpoint-surge": path.resolve(
-        repoRoot,
-        "packages/shared/src/pinpoint-surge/index.ts",
-      ),
-      "rapid-cortex-shared": path.resolve(repoRoot, "packages/shared/src/index.ts"),
-    },
+    // Array form: order matters, first match wins.
+    alias: [
+      { find: "@", replacement: path.resolve(repoRoot, "apps/web") },
+      {
+        find: "rapid-cortex-integrations/cad",
+        replacement: path.resolve(repoRoot, "packages/integrations/cad/index.ts"),
+      },
+      {
+        find: "rapid-cortex-shared/auth/rapid-cortex-roles",
+        replacement: path.resolve(repoRoot, "packages/shared/src/auth/rapid-cortex-roles.ts"),
+      },
+      {
+        find: "rapid-cortex-shared/tenancy/principal",
+        replacement: path.resolve(repoRoot, "packages/shared/src/tenancy/principal.ts"),
+      },
+      {
+        find: "rapid-cortex-shared/dist/tenancy/principal",
+        replacement: path.resolve(repoRoot, "packages/shared/src/tenancy/principal.ts"),
+      },
+      { find: "rapid-cortex-shared/types", replacement: path.resolve(repoRoot, "packages/shared/src/types.ts") },
+      {
+        find: "rapid-cortex-shared/pinpoint-surge",
+        replacement: path.resolve(repoRoot, "packages/shared/src/pinpoint-surge/index.ts"),
+      },
+      // Any other package subpath export (`rapid-cortex-shared/auth/password-policy`, …) maps to its source file.
+      {
+        find: /^rapid-cortex-shared\/dist\/(.+)$/,
+        replacement: path.resolve(repoRoot, "packages/shared/src") + "/$1",
+      },
+      {
+        find: /^rapid-cortex-shared\/(.+)$/,
+        replacement: path.resolve(repoRoot, "packages/shared/src") + "/$1",
+      },
+      // Bare package name only (exact match), so subpaths are never appended to index.ts.
+      { find: /^rapid-cortex-shared$/, replacement: path.resolve(repoRoot, "packages/shared/src/index.ts") },
+    ],
   },
   test: {
     environment: "node",

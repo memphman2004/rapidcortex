@@ -25,7 +25,7 @@ export function WhatsNewBanner() {
       </span>
 
       <span className="text-[#6A7B9D]">
-        CAD interoperability&nbsp; · &nbsp;NEXiQ automation&nbsp; · &nbsp;Campus Safety
+        CAD interoperability&nbsp; · &nbsp;NexCort Connect automation&nbsp; · &nbsp;Campus Safety
       </span>
 
       <a href="/#new-features" className="shrink-0 font-medium text-[#1469FF] hover:underline">

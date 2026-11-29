@@ -1,5 +1,5 @@
 /**
- * NEXiQ City Services — Confirmation Loop Lifecycle Helpers
+ * NexCort Connect City Services — Confirmation Loop Lifecycle Helpers
  *
  * Pure functions and types for the confirmation callback loop.
  * No DynamoDB — all I/O is in apps/api/src/call-assist/store.ts.

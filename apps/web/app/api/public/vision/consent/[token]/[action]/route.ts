@@ -9,7 +9,7 @@ async function proxyConsent(request: NextRequest, token: string, action: string)
   const base = resolveUpstreamApiBase(upstreamPath);
   if (!base) {
     return NextResponse.json(
-      { error: "API_UPSTREAM_BASE_2 is not configured for iQ Vision™ public routes" },
+      { error: "API_UPSTREAM_BASE_2 is not configured for NexCort Vision™ public routes" },
       { status: 503 },
     );
   }

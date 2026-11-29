@@ -136,7 +136,7 @@ export const ADDON_KEYS = [
   "feature_addons.rc_connect_professional",
   "feature_addons.rc_connect_enterprise",
   "feature_addons.grant_success_package",
-  /** iQ Vision™ scene AI (Rapid Vision) — not facility camera packs. */
+  /** NexCort Vision™ scene AI (Rapid Vision) — not facility camera packs. */
   "vision.iq_vision",
   /** Citizen Nest Connect (SDM) — standalone from Wyze. */
   "connect.nest",

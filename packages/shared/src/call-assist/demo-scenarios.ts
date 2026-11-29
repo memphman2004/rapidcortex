@@ -61,7 +61,7 @@ function scenarioFromTemplate(
 }
 
 /**
- * Base evaluation library shipped with Nexiq.
+ * Base evaluation library shipped with NexCort Connect.
  * Streets, callbacks, and landmarks stay generic; agencies overlay local names.
  */
 export const CALL_ASSIST_DEMO_SCENARIO_TEMPLATES: readonly DemoScenarioTemplate[] = [

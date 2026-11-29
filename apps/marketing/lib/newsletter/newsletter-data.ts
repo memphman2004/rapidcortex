@@ -141,11 +141,11 @@ export const NEWSLETTER_ISSUES: NewsletterIssue[] = [
     volume: 1,
     issue: 5,
     slug: "vol1-no5-iq-vision",
-    title: "iQ Vision — Scene Intelligence",
+    title: "NexCort Vision — Scene Intelligence",
     subtitle: "See the Scene Before Units Arrive",
     publishDate: "2027-03-01",
     featureSpotlight:
-      "iQ Vision — AI-Powered Camera Analysis, Threat Detection & Real-Time Scene Intelligence",
+      "NexCort Vision — AI-Powered Camera Analysis, Threat Detection & Real-Time Scene Intelligence",
     primaryInTheNews:
       "Campus Camera Blind Spots in Active Threat Response — Dispatch Had No Visual Until Units Were on Scene",
     verticalNews: {
@@ -242,7 +242,7 @@ export const NEWSLETTER_ISSUES: NewsletterIssue[] = [
     subtitle: "Every Student. Every Building. Every Second.",
     publishDate: "2027-07-01",
     featureSpotlight:
-      "NexCortiQ Campus Suite — Pre-Arrival iQ, iQ Vision & Audio Intelligence for Higher Education & K–12",
+      "NexCortiQ Campus Suite — Pre-Arrival iQ, NexCort Vision & Audio Intelligence for Higher Education & K–12",
     primaryInTheNews:
       "Campus Safety Response Gaps — Clery Act Compliance Failures Expose Universities to Liability",
     verticalNews: {
@@ -267,7 +267,7 @@ export const NEWSLETTER_ISSUES: NewsletterIssue[] = [
     subtitle: "Every Route. Every Station. Every Passenger.",
     publishDate: "2027-08-01",
     featureSpotlight:
-      "NexCortiQ Transit Suite — iQ Vision, NG911 Radio Intelligence & CAD Integration for Transit Agencies",
+      "NexCortiQ Transit Suite — NexCort Vision, NG911 Radio Intelligence & CAD Integration for Transit Agencies",
     primaryInTheNews:
       "Transit Security Incidents Up 22% in 2027 — Agencies Under Pressure With No Real-Time Intelligence Layer",
     verticalNews: {

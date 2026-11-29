@@ -83,7 +83,7 @@ export function startCallAssistSession(opts: {
     ? ""
     : isCallAssistGreetingReady(greetingConfig)
       ? buildGreeting(greetingConfig, locale)
-      : fallbackGreetingForLocale(locale);
+      : fallbackGreetingForLocale(locale, greetingConfig.assistantName);
   const greeting = alreadyDelivered ? "" : appendVoiceSmsChannelTip(spoken, smsDid, locale);
   return {
     greeting,

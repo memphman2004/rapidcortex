@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { ResponderAssignment } from '../api/responder';
+import { deriveMobileIncidentCode } from './mobile-incident-code';
 import {
   cadSyncBadge,
   cadSyncRequiresAttention,
   describeAssignmentProgress,
+  matchIncidentCodeInput,
   newActionId,
   nextAssignmentActions,
+  parseAppearancePreference,
   resolveActiveMode,
+  resolveFieldScheme,
   shouldLockForInactivity,
   sortAssignmentsForDisplay,
+  validateOfferInput,
 } from './responder-logic';
 
 function assignment(over: Partial<ResponderAssignment>): ResponderAssignment {
@@ -114,5 +119,57 @@ describe('shouldLockForInactivity', () => {
   });
   it('never locks with a non-positive window', () => {
     expect(shouldLockForInactivity({ lastActiveAtMs: 0, nowMs: 10_000_000, inactivitySec: 0 })).toBe(false);
+  });
+});
+
+describe('appearance + offer helpers', () => {
+  it('resolves the effective scheme from preference and system', () => {
+    expect(resolveFieldScheme('light', 'dark')).toBe('light');
+    expect(resolveFieldScheme('dark', 'light')).toBe('dark');
+    expect(resolveFieldScheme('system', 'light')).toBe('light');
+    expect(resolveFieldScheme('system', 'dark')).toBe('dark');
+    expect(resolveFieldScheme('system', null)).toBe('dark');
+  });
+  it('parses stored appearance defensively', () => {
+    expect(parseAppearancePreference('light')).toBe('light');
+    expect(parseAppearancePreference('bogus')).toBe('system');
+    expect(parseAppearancePreference(null)).toBe('system');
+  });
+  it('validates offer input', () => {
+    expect(validateOfferInput({ incidentId: ' ', unitId: 'u1', note: '' }).ok).toBe(false);
+    expect(validateOfferInput({ incidentId: 'inc-1', unitId: '', note: '' }).ok).toBe(false);
+    expect(validateOfferInput({ incidentId: 'inc-1', unitId: 'u1', note: 'x'.repeat(2001) }).ok).toBe(false);
+    expect(validateOfferInput({ incidentId: ' inc-1 ', unitId: 'u1', note: '  stage north ' })).toEqual({
+      ok: true,
+      incidentId: 'inc-1',
+      unitId: 'u1',
+      note: 'stage north',
+    });
+  });
+});
+
+describe('matchIncidentCodeInput', () => {
+  const incidents = [{ incidentId: 'inc_test-1' }, { incidentId: 'inc_test-2' }];
+
+  it('treats blank and partial input as not-yet-a-code', () => {
+    expect(matchIncidentCodeInput(incidents, '  ')).toEqual({ kind: 'empty' });
+    expect(matchIncidentCodeInput(incidents, 'MI-93F')).toEqual({ kind: 'incomplete' });
+    expect(matchIncidentCodeInput(incidents, 'inc_test-1')).toEqual({ kind: 'incomplete' });
+  });
+
+  it('matches a loose-typed code to exactly one incident', () => {
+    const code = deriveMobileIncidentCode('inc_test-1');
+    expect(matchIncidentCodeInput(incidents, code.toLowerCase().replace(/-/g, ' '))).toEqual({
+      kind: 'match',
+      code,
+      incidentId: 'inc_test-1',
+    });
+  });
+
+  it('reports unknown and ambiguous codes instead of guessing', () => {
+    const unknown = deriveMobileIncidentCode('inc_nope');
+    expect(matchIncidentCodeInput(incidents, unknown)).toEqual({ kind: 'none', code: unknown });
+    const dup = [{ incidentId: 'inc_test-1' }, { incidentId: 'inc_test-1' }];
+    expect(matchIncidentCodeInput(dup, deriveMobileIncidentCode('inc_test-1')).kind).toBe('ambiguous');
   });
 });

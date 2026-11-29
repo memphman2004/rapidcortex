@@ -31,7 +31,7 @@ describe("role → dashboard routing", () => {
       ["dispatcher", "/ga-columbus/dashboard", "ga-columbus-demo"],
       ["supervisor", "/ga-columbus/supervisor", "ga-columbus-demo"],
       ["agencyadmin", "/ga-columbus/admin", "ga-columbus-demo"],
-      ["agencyit", "/ga-columbus/it", "ga-columbus-demo"],
+      ["agencyit", "/ga-columbus/admin/it", "ga-columbus-demo"],
       ["analyst", "/ga-columbus/analytics", "ga-columbus-demo"],
       ["auditor", "/ga-columbus/audit", "ga-columbus-demo"],
     ] as const)("maps %s to %s", (role, expected, agencyId) => {

@@ -74,7 +74,7 @@ describe("Fulfillment intercept", () => {
     expect(resolveFulfillmentAction(event)).toEqual({ type: "emergency", reason: "EMERGENCY" });
   });
 
-  it("PublicWorks during a surge stays with Nexiq and gets a report", () => {
+  it("PublicWorks during a surge stays with NexCort Connect and gets a report", () => {
     expect(resolveFulfillmentAction(fulfillmentEvent("PublicWorksIssue", {}), { surgeMode: true })).toEqual({
       type: "complete",
     });

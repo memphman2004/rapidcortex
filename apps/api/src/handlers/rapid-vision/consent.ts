@@ -10,7 +10,7 @@ const auditRepo = new AuditRepository();
 
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   try {
-    if (!env.enableRapidVision) return ok({ error: "iQ Vision™ is disabled" }, 503);
+    if (!env.enableRapidVision) return ok({ error: "NexCort Vision™ is disabled" }, 503);
 
     const path = event.rawPath ?? event.requestContext.http.path ?? "";
     const match = path.match(/\/api\/public\/vision\/consent\/([^/]+)\/(approve|decline)$/);
@@ -39,7 +39,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         resourceType: "incident",
         resourceId: record.sessionId,
       });
-      return ok({ success: true, message: "Access approved. iQ Vision™ analysis will start." });
+      return ok({ success: true, message: "Access approved. NexCort Vision™ analysis will start." });
     }
 
     await visionStore.declineSession(record.incidentId, record.sessionId, record.agencyId);

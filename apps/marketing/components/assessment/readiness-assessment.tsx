@@ -144,7 +144,7 @@ function matchCapabilities(answers: Partial<Record<QuestionId, string>>): Capabi
 
   // Core 911 AI — always relevant for dispatch centers
   caps.push({
-    title: "NexCort iQ Core — 911 / PSAP Intelligence",
+    title: "NexCort Core — 911 / PSAP Intelligence",
     description:
       "Live call transcription, multilingual communication, Two-Way Text, supervisor visibility, and CAD-complementary incident intelligence for 911 dispatch centers and PSAPs.",
     link: "/product/core",
@@ -152,14 +152,14 @@ function matchCapabilities(answers: Partial<Record<QuestionId, string>>): Capabi
     relevanceScore: 90,
   });
 
-  // NEXiQ — triggered by non-emergency volume
+  // NexCort Connect — triggered by non-emergency volume
   if (answers.nonEmergencyVolume === "major" || answers.nonEmergencyVolume === "moderate") {
     caps.push({
-      title: "NEXiQ — Non-Emergency Call Automation",
+      title: "NexCort Connect — Non-Emergency Call Automation",
       description:
         "Conversational AI for police non-emergency lines and 311 services — reduces call volume handled by dispatchers without touching emergency operations.",
       link: "/nexiq",
-      linkLabel: "NEXiQ Overview",
+      linkLabel: "NexCort Connect Overview",
       relevanceScore: answers.nonEmergencyVolume === "major" ? 95 : 80,
     });
   }
@@ -192,14 +192,14 @@ function matchCapabilities(answers: Partial<Record<QuestionId, string>>): Capabi
     });
   }
 
-  // iQ Vision — triggered by camera infrastructure
+  // NexCort Vision — triggered by camera infrastructure
   if (answers.cameraInfra === "extensive" || answers.cameraInfra === "some") {
     caps.push({
-      title: "iQ Vision — AI Scene Intelligence",
+      title: "NexCort Vision — AI Scene Intelligence",
       description:
         "AI monitoring for existing camera feeds — generates real-time observations and incident notifications for security operations centers.",
       link: "/iq-vision",
-      linkLabel: "iQ Vision Overview",
+      linkLabel: "NexCort Vision Overview",
       relevanceScore: answers.cameraInfra === "extensive" ? 85 : 65,
     });
   }

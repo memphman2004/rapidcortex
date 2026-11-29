@@ -2,8 +2,12 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
 const sendMock = vi.fn();
 vi.mock("@aws-sdk/client-secrets-manager", () => ({
-  SecretsManagerClient: vi.fn(() => ({ send: sendMock })),
-  GetSecretValueCommand: vi.fn((input) => ({ input })),
+  SecretsManagerClient: vi.fn(function SecretsManagerClientMock() {
+    return { send: sendMock };
+  }),
+  GetSecretValueCommand: vi.fn(function GetSecretValueCommandMock(input: unknown) {
+    return { input };
+  }),
 }));
 
 let resolvePlainOrSecretArn: typeof import("./runtimeSecrets.js").resolvePlainOrSecretArn;

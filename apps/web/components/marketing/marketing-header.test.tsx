@@ -43,7 +43,7 @@ describe("marketing mobile drawer link definitions", () => {
     const links = [...getMarketingMobileDrawerLinkDefs()];
     const hrefs = links.map((l) => l.href);
     const labels = links.map((l) => l.label);
-    expect(labels).toContain("NEXiQ");
+    expect(labels).toContain("NexCort Connect");
     expect(labels).toContain("Campus Safety");
     expect(labels).toContain("911 & Dispatch");
     expect(labels).toContain("Integrations");

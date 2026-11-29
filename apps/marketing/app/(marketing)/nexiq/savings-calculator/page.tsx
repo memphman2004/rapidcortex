@@ -3,9 +3,9 @@ import { buildPublicPageMetadata } from "@/lib/seo";
 import { NexiqCalculator } from "@/components/nexiq/nexiq-calculator";
 
 export const metadata: Metadata = buildPublicPageMetadata({
-  title: "NEXiQ Non-Emergency Call Workload Estimator | NexCort iQ",
+  title: "NexCort Connect Non-Emergency Call Workload Estimator | NexCort iQ",
   description:
-    "Estimate how much dispatcher capacity could be recovered by automating non-emergency calls with NEXiQ. Enter your call volume and see illustrative projections for recovered staff hours.",
+    "Estimate how much dispatcher capacity could be recovered by automating non-emergency calls with NexCort Connect. Enter your call volume and see illustrative projections for recovered staff hours.",
   path: "/nexiq/savings-calculator",
 });
 
@@ -49,7 +49,7 @@ export default function NexiqSavingsCalculatorPage() {
               </li>
             </ul>
             <p>
-              Actual results from a NEXiQ deployment depend on call mix, caller behavior, agency
+              Actual results from a NexCort Connect deployment depend on call mix, caller behavior, agency
               policy, implementation configuration, and other factors specific to your environment.
               This calculator is a starting point for conversation, not a performance guarantee.
             </p>
@@ -60,7 +60,7 @@ export default function NexiqSavingsCalculatorPage() {
               href="/nexiq"
               className="rounded-lg border border-white/10 px-4 py-2 text-sm text-sky-400 hover:border-sky-700/40 hover:bg-sky-900/20"
             >
-              ← NEXiQ Overview
+              ← NexCort Connect Overview
             </a>
             <a
               href="/free-60-day-pilot"

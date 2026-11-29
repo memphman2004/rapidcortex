@@ -15,7 +15,7 @@ export const NEXCORTIQ_PRODUCTS = [
 export type NexCortiQProduct = (typeof NEXCORTIQ_PRODUCTS)[number];
 
 export const PRODUCT_LABELS: Record<NexCortiQProduct, string> = {
-  NEXCORT_CORE: "NexCort iQ Core (AI Communications & Intelligence)",
+  NEXCORT_CORE: "NexCort Core (AI Communications & Intelligence)",
   NEXCORT_CAD: "NexCort iQ CAD (Computer-Aided Dispatch)",
   NEXCORT_RMS: "NexCort iQ RMS (Records Management)",
   NEXCORT_RESPONDER: "NexCort iQ Responder (Mobile Field App)",

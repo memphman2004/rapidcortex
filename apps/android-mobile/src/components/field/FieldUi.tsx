@@ -4,7 +4,9 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { selectActiveMode, useBootstrapStore } from '@/stores/bootstrap.store';
 import { useAuthStore } from '@/stores/auth.store';
+import { useFieldPreferencesStore } from '@/stores/field-preferences.store';
 import {
+  APPEARANCE_OPTIONS,
   cadSyncRequiresAttention,
   CAD_MODE_LABEL,
   hrefForMode,
@@ -199,6 +201,44 @@ export function ModeSwitcher() {
   );
 }
 
+/** Appearance (System / Light / Dark) + lock-now. Shown on the responder and supervisor home screens. */
+export function FieldSettingsCard() {
+  const p = useFieldPalette();
+  const appearance = useFieldPreferencesStore((s) => s.appearance);
+  const setAppearance = useFieldPreferencesStore((s) => s.setAppearance);
+  const requestLockNow = useFieldPreferencesStore((s) => s.requestLockNow);
+  return (
+    <View style={[styles.settings, { backgroundColor: p.surface, borderColor: p.border }]}>
+      <Text style={[styles.settingsLabel, { color: p.textSecondary }]}>APPEARANCE</Text>
+      <View style={styles.segmentRow} accessibilityRole="radiogroup">
+        {APPEARANCE_OPTIONS.map((opt) => {
+          const selected = appearance === opt.value;
+          return (
+            <Pressable
+              key={opt.value}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              onPress={() => void setAppearance(opt.value)}
+              style={[
+                styles.segment,
+                {
+                  backgroundColor: selected ? p.accent : p.surfaceAlt,
+                  borderColor: selected ? p.accent : p.border,
+                },
+              ]}
+            >
+              <Text style={{ color: selected ? p.onAccent : p.textPrimary, fontWeight: '700' }}>
+                {opt.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <FieldButton title="LOCK FIELD SESSION NOW" tone="secondary" onPress={requestLockNow} />
+    </View>
+  );
+}
+
 /** Bottom sheet built on the field palette (supports light + dark). */
 export function FieldSheet({
   visible,
@@ -255,6 +295,17 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  settings: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 12 },
+  settingsLabel: { fontSize: 12, fontWeight: '800', letterSpacing: 1 },
+  segmentRow: { flexDirection: 'row', gap: 8 },
+  segment: {
+    flex: 1,
+    minHeight: FIELD_TOUCH_HEIGHT,
+    borderRadius: 14,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },

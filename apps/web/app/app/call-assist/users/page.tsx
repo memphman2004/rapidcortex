@@ -9,13 +9,13 @@ export default function CallAssistUsersPage() {
   const { user } = useSession();
   if (!user) return null;
   if (!canAdminCallAssist(user.role)) {
-    return <p className="p-6 text-sm text-rose-300">You do not have permission to manage Nexiq users.</p>;
+    return <p className="p-6 text-sm text-rose-300">You do not have permission to manage NexCort Connect users.</p>;
   }
   return (
     <div className="p-4 md:p-6">
-      <CallAssistChrome title="Nexiq users" />
+      <CallAssistChrome title="NexCort Connect users" />
       <p className="mb-4 max-w-xl text-sm text-slate-400">
-        Invite operators and supervisors for this Nexiq tenant. These roles never land on the 911
+        Invite operators and supervisors for this NexCort Connect tenant. These roles never land on the 911
         dispatcher console.
       </p>
       <AdminUsersPanel />

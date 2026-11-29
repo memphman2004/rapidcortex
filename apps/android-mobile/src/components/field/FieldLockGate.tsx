@@ -5,6 +5,7 @@ import { authenticate } from '@/services/biometric';
 import { shouldLockForInactivity } from '@/services/field/responder-logic';
 import { useAuthStore } from '@/stores/auth.store';
 import { useBootstrapStore } from '@/stores/bootstrap.store';
+import { useFieldPreferencesStore } from '@/stores/field-preferences.store';
 import { FieldButton } from './FieldUi';
 import { useFieldPalette } from './field-theme';
 
@@ -64,6 +65,15 @@ export function FieldLockGate({ children }: { children: ReactNode }) {
       clearInterval(timer);
     };
   }, [lockSec, touch]);
+
+  const lockNonce = useFieldPreferencesStore((s) => s.lockNonce);
+  const seenNonce = useRef(lockNonce);
+  useEffect(() => {
+    if (lockNonce !== seenNonce.current) {
+      seenNonce.current = lockNonce;
+      setLocked(true);
+    }
+  }, [lockNonce]);
 
   const unlock = useCallback(async () => {
     if (unlocking) return;

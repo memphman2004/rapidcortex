@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NEXIQ_PRODUCT_NAME, withNexiqOpening } from "./nexiq-identity.js";
+import { NEXIQ_PRODUCT_NAME, assistantNameSchema, resolveAssistantName, withNexiqOpening } from "./nexiq-identity.js";
 import { evaluateSafety, isImmutableEmergency } from "./safety.js";
 
 export const GREETING_MODES = ["hang_up", "stay_on_line", "custom"] as const;
@@ -23,6 +23,8 @@ export const callAssistGreetingConfigSchema = z.object({
   enableColdClimateIntents: z.boolean(),
   enableLiveAgentHandoff: z.boolean(),
   greetingPreviewConfirmed: z.boolean().optional(),
+  /** Agency-chosen assistant name. Empty or unset = BellaCort. Validated; cannot carry prompt text. */
+  assistantName: assistantNameSchema.optional(),
 });
 export type CallAssistGreetingConfig = z.infer<typeof callAssistGreetingConfigSchema>;
 
@@ -199,22 +201,22 @@ export const FALLBACK_GREETING =
   `You've reached ${NEXIQ_PRODUCT_NAME}, a non-emergency service line. If this is an emergency, please dial 9-1-1. Otherwise, stay on the line and I can assist you.`;
 
 export const FALLBACK_GREETING_ES =
-  "Ha llamado a Nexiq, una línea de servicio no urgente. Si esto es una emergencia, por favor llame al 9-1-1. De lo contrario, permanezca en la línea y puedo ayudarle.";
+  "Ha llamado a NexCort Connect, una línea de servicio no urgente. Si esto es una emergencia, por favor llame al 9-1-1. De lo contrario, permanezca en la línea y puedo ayudarle.";
 
 export const FALLBACK_GREETING_ZH_CN =
-  "这里是 Nexiq 非紧急服务热线。如果这是紧急情况，请拨打9-1-1。否则请不要挂断，我可以协助您。";
+  "这里是 NexCort Connect 非紧急服务热线。如果这是紧急情况，请拨打9-1-1。否则请不要挂断，我可以协助您。";
 
 export const FALLBACK_GREETING_ZH_HK =
-  "呢度係 Nexiq 非緊急服務熱線。如果呢個係緊急情況，請打9-1-1。否則請唔好掛線，我可以幫你。";
+  "呢度係 NexCort Connect 非緊急服務熱線。如果呢個係緊急情況，請打9-1-1。否則請唔好掛線，我可以幫你。";
 
 export const FALLBACK_GREETING_TL =
-  "Nakatawag kayo sa Nexiq, ang non-emergency service line. Kung emergency po ito, tumawag sa 9-1-1. Kung hindi, manatili po sa linya at matutulungan kita.";
+  "Nakatawag kayo sa NexCort Connect, ang non-emergency service line. Kung emergency po ito, tumawag sa 9-1-1. Kung hindi, manatili po sa linya at matutulungan kita.";
 
 export const FALLBACK_GREETING_VI =
-  "Bạn đã gọi đến Nexiq, đường dây dịch vụ không khẩn cấp. Nếu đây là trường hợp khẩn cấp, hãy gọi 9-1-1. Nếu không, vui lòng giữ máy, tôi có thể hỗ trợ bạn.";
+  "Bạn đã gọi đến NexCort Connect, đường dây dịch vụ không khẩn cấp. Nếu đây là trường hợp khẩn cấp, hãy gọi 9-1-1. Nếu không, vui lòng giữ máy, tôi có thể hỗ trợ bạn.";
 
 export const FALLBACK_GREETING_AR =
-  "لقد اتصلتم بـ Nexiq، خط الخدمة غير الطارئة. إذا كانت هذه حالة طارئة، يرجى الاتصال بالرقم 9-1-1. وإلا فابقوا على الخط ويمكنني مساعدتكم.";
+  "لقد اتصلتم بـ NexCort Connect، خط الخدمة غير الطارئة. إذا كانت هذه حالة طارئة، يرجى الاتصال بالرقم 9-1-1. وإلا فابقوا على الخط ويمكنني مساعدتكم.";
 
 export const INTAKE_PROMPT_EN = "How can I help you today?";
 /** Spoken after the greeting when Connect starts Lex. Never “Go ahead.” */
@@ -333,7 +335,8 @@ export function interpolateGreeting(template: string, config: CallAssistGreeting
   return template
     .replace(/\{cityName\}/g, config.cityName.trim())
     .replace(/\{agencyName\}/g, config.agencyName.trim())
-    .replace(/\{lineDescription\}/g, config.lineDescription.trim() || DEFAULT_LINE_DESCRIPTION);
+    .replace(/\{lineDescription\}/g, config.lineDescription.trim() || DEFAULT_LINE_DESCRIPTION)
+    .replace(/\{assistantName\}/g, resolveAssistantName(config.assistantName));
 }
 
 /** Lex localeId is en_US; greeting maps use BCP-47 en-US. */
@@ -367,10 +370,10 @@ function localizedOverride(config: CallAssistGreetingConfig, locale: string): st
 export function buildGreeting(config: CallAssistGreetingConfig, locale = "en-US"): string {
   const normalized = normalizeGreetingLocale(locale);
   const override = localizedOverride(config, locale);
-  if (override) return withNexiqOpening(interpolateGreeting(override, config));
+  if (override) return withNexiqOpening(interpolateGreeting(override, config), config.assistantName);
 
   if (config.mode === "custom" && config.customGreetingText?.trim()) {
-    return withNexiqOpening(interpolateGreeting(config.customGreetingText, config));
+    return withNexiqOpening(interpolateGreeting(config.customGreetingText, config), config.assistantName);
   }
 
   const templateMode: Exclude<GreetingMode, "custom"> =
@@ -386,9 +389,9 @@ export function buildGreeting(config: CallAssistGreetingConfig, locale = "en-US"
   };
   const localized = templates[normalized];
   if (localized) {
-    return withNexiqOpening(interpolateGreeting(localized[templateMode], config));
+    return withNexiqOpening(interpolateGreeting(localized[templateMode], config), config.assistantName);
   }
-  return withNexiqOpening(interpolateGreeting(GREETING_TEMPLATES[templateMode], config));
+  return withNexiqOpening(interpolateGreeting(GREETING_TEMPLATES[templateMode], config), config.assistantName);
 }
 
 /** Format E.164 → US national for spoken/welcome copy (e.g. +18165550199 → (816) 555-0199). */
@@ -467,22 +470,22 @@ export function intakePromptForLocale(locale = "en-US"): string {
   }
 }
 
-export function fallbackGreetingForLocale(locale = "en-US"): string {
+export function fallbackGreetingForLocale(locale = "en-US", assistantName?: string | null): string {
   switch (normalizeGreetingLocale(locale)) {
     case "es-US":
-      return withNexiqOpening(FALLBACK_GREETING_ES);
+      return withNexiqOpening(FALLBACK_GREETING_ES, assistantName);
     case "zh-CN":
-      return withNexiqOpening(FALLBACK_GREETING_ZH_CN);
+      return withNexiqOpening(FALLBACK_GREETING_ZH_CN, assistantName);
     case "zh-HK":
-      return withNexiqOpening(FALLBACK_GREETING_ZH_HK);
+      return withNexiqOpening(FALLBACK_GREETING_ZH_HK, assistantName);
     case "tl-PH":
-      return withNexiqOpening(FALLBACK_GREETING_TL);
+      return withNexiqOpening(FALLBACK_GREETING_TL, assistantName);
     case "vi-VN":
-      return withNexiqOpening(FALLBACK_GREETING_VI);
+      return withNexiqOpening(FALLBACK_GREETING_VI, assistantName);
     case "ar-AE":
-      return withNexiqOpening(FALLBACK_GREETING_AR);
+      return withNexiqOpening(FALLBACK_GREETING_AR, assistantName);
     default:
-      return withNexiqOpening(FALLBACK_GREETING);
+      return withNexiqOpening(FALLBACK_GREETING, assistantName);
   }
 }
 
@@ -518,10 +521,10 @@ export function isCallAssistGreetingReady(config: CallAssistGreetingConfig): boo
 
 export function greetingActivationBlockedReason(config: CallAssistGreetingConfig): string | null {
   if (!config.cityName.trim()) {
-    return "City name is required before Nexiq can go live. A greeting without a city sounds like a scam call.";
+    return "City name is required before NexCort Connect can go live. A greeting without a city sounds like a scam call.";
   }
   if (!config.agencyName.trim()) {
-    return "Agency name is required before Nexiq can go live.";
+    return "Agency name is required before NexCort Connect can go live.";
   }
   if (config.mode === "custom" && !config.customGreetingText?.trim()) {
     return "Custom greeting text is required when greeting mode is Custom.";
@@ -603,7 +606,14 @@ export function resolveGreetingConfig(tenant: GreetingTenantFields | null | unde
   return withDefaultLocalizedGreetings(merged);
 }
 
-const GREETING_IDENTITY_KEYS = ["mode", "cityName", "agencyName", "lineDescription", "customGreetingText"] as const;
+const GREETING_IDENTITY_KEYS = [
+  "mode",
+  "cityName",
+  "agencyName",
+  "lineDescription",
+  "customGreetingText",
+  "assistantName",
+] as const;
 
 export function mergeGreetingConfig(
   current: CallAssistGreetingConfig,

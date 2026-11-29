@@ -1,5 +1,5 @@
 /**
- * Operational polish for Nexiq conversational voice: QA cohort tags,
+ * Operational polish for NexCort Connect conversational voice: QA cohort tags,
  * staging traffic split, and transfer screen-pop enrichment.
  * Does not replace Safety Engine or Nova orchestration.
  */
@@ -99,7 +99,7 @@ export function buildConversationalTransferSummary(input: TransferSummaryInput):
   const clipped = input.utterance.trim().slice(0, 120);
 
   const lines = [
-    `${agency} Nexiq transfer`,
+    `${agency} NexCort Connect transfer`,
     `Type: ${incidentType}`,
     `Address: ${location}`,
     `Caller: ${callerName}`,

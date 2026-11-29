@@ -305,7 +305,7 @@ export const SALES_FEATURE_CATALOG: readonly SalesFeatureCatalogItem[] = [
   // ── Product surfaces often missing from older catalogs ────────────────────
   {
     id: "call_assist",
-    name: "Nexiq (non-emergency)",
+    name: "NexCort Connect (non-emergency)",
     explanation:
       "AI-assisted non-emergency call intake with greeting flows, callbacks, and operator console — separate from 911 dispatch.",
     detail:
@@ -313,7 +313,7 @@ export const SALES_FEATURE_CATALOG: readonly SalesFeatureCatalogItem[] = [
     buyerValue: "Takes non-emergency load off the ECC without putting AI on the 911 console.",
     compatibleVerticals: ["rc911", "campus", "venue", "transit"],
     isFree: false,
-    category: "Nexiq",
+    category: "NexCort Connect",
   },
   {
     id: "video_assist",
@@ -343,7 +343,7 @@ export const SALES_FEATURE_CATALOG: readonly SalesFeatureCatalogItem[] = [
   },
   {
     id: "rapid_vision",
-    name: "iQ Vision™",
+    name: "NexCort Vision™",
     explanation:
       "Scene intelligence over authorized cameras — AI observations and LIVE transcripts for gated roles.",
     detail:
@@ -360,7 +360,7 @@ export const SALES_FEATURE_CATALOG: readonly SalesFeatureCatalogItem[] = [
     explanation:
       "SOC video wall layouts and live tiles for campus, venue, and transit facility cameras.",
     detail:
-      "Wall layouts fed by agency camera registries (KVS viewer-token). Complements facility camera packs and PTZ gateway. Not citizen Nest/Wyze Connect and not iQ Vision scene AI.",
+      "Wall layouts fed by agency camera registries (KVS viewer-token). Complements facility camera packs and PTZ gateway. Not citizen Nest/Wyze Connect and not NexCort Vision scene AI.",
     buyerValue: "One wall for the SOC — tiles tied to the same registry as campus/venue ops.",
     compatibleVerticals: ["campus", "venue", "transit"],
     isFree: false,
@@ -396,7 +396,7 @@ export const SALES_FEATURE_CATALOG: readonly SalesFeatureCatalogItem[] = [
     explanation:
       "Agency-owned ONVIF/RTSP camera capacity packs for registries and wall tiles — Standard / Professional / Enterprise.",
     detail:
-      "Capacity SKUs for facility cameras (not Nest/Wyze, not iQ Vision AI). Pair with Video Wall and optional Milestone or PTZ gateway.",
+      "Capacity SKUs for facility cameras (not Nest/Wyze, not NexCort Vision AI). Pair with Video Wall and optional Milestone or PTZ gateway.",
     buyerValue: "Bring existing cameras into the console without a citizen-share product.",
     compatibleVerticals: ["campus", "venue", "transit", "rc911"],
     isFree: false,

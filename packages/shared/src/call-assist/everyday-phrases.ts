@@ -1,6 +1,6 @@
 import type { MunicipalDepartmentId } from "./municipal-services.js";
 
-/** Languages Nexiq can take a live call in, including French for typed configs. */
+/** Languages NexCort Connect can take a live call in, including French for typed configs. */
 export const CALLER_REASON_LANGUAGES = ["en", "es", "zh", "yue", "tl", "vi", "ar", "fr"] as const;
 export type CallerReasonLanguage = (typeof CALLER_REASON_LANGUAGES)[number];
 
@@ -12,7 +12,7 @@ export type EverydayCallPhrase = {
 };
 
 /**
- * How residents actually describe a high-volume reason, in every Nexiq language.
+ * How residents actually describe a high-volume reason, in every NexCort Connect language.
  * Catalog titles still match. These phrases cover the wording people use instead.
  */
 export const EVERYDAY_CALL_PHRASES: readonly EverydayCallPhrase[] = [

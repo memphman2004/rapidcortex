@@ -36,9 +36,9 @@ const SOLUTIONS: NavGroup = {
   label: "Solutions",
   items: [
     { label: "911 & Dispatch", href: "/product/core" },
-    { label: "NEXiQ", href: "/nexiq" },
+    { label: "NexCort Connect", href: "/nexiq" },
     { label: "Campus Safety", href: "/product/campus" },
-    { label: "iQ Vision", href: "/iq-vision" },
+    { label: "NexCort Vision", href: "/iq-vision" },
     { label: "Venue Safety", href: "/product/venue" },
     { label: "Transit Safety", href: "/product/transit" },
   ],

@@ -63,7 +63,15 @@ export default function ProductSelectionScreen() {
         router.push('/(auth)/safe-sound-login');
         return;
       }
-      router.push(path === 'campus' ? '/(auth)/campus-login' : path === 'command' ? '/(auth)/command-login' : '/(auth)/venue-login');
+      router.push(
+        path === 'campus'
+          ? '/(auth)/campus-login'
+          : path === 'command'
+            ? '/(auth)/command-login'
+            : path === 'responder'
+              ? '/(auth)/responder-login'
+              : '/(auth)/venue-login',
+      );
     } finally {
       setChoosing(false);
     }
@@ -109,6 +117,18 @@ export default function ProductSelectionScreen() {
           <Text style={[styles.cardKicker, styles.commandKicker]}>FC</Text>
           <Text style={styles.cardTitle}>{Strings.productSelection.commandTitle}</Text>
           <Text style={styles.cardSubtitle}>{Strings.productSelection.commandSubtitle}</Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => void choose('responder')}
+          disabled={choosing}
+          accessibilityRole="button"
+          accessibilityLabel={Strings.productSelection.responderTitle}
+          style={({ pressed }) => [styles.card, styles.responderCard, { opacity: pressed || choosing ? 0.85 : 1 }]}
+        >
+          <Text style={[styles.cardKicker, styles.responderKicker]}>RS</Text>
+          <Text style={styles.cardTitle}>{Strings.productSelection.responderTitle}</Text>
+          <Text style={styles.cardSubtitle}>{Strings.productSelection.responderSubtitle}</Text>
         </Pressable>
 
         {safeSoundPublic ? (
@@ -182,5 +202,11 @@ const styles = StyleSheet.create({
   },
   commandKicker: {
     color: '#38BDF8',
+  },
+  responderCard: {
+    borderColor: '#22C55E',
+  },
+  responderKicker: {
+    color: '#22C55E',
   },
 });

@@ -3,13 +3,11 @@ import { parseCallerSurveyScore } from "./caller-survey.js";
 import { isLocationSlot, locationReadback } from "./location-readback.js";
 import { surgeCompletesInsteadOfTransfer } from "./surge-mode.js";
 
-describe("Aurelian gaps Nexiq closes on the call", () => {
+describe("Aurelian gaps NexCort Connect closes on the call", () => {
   it("reads a street address back once", () => {
     expect(isLocationSlot("NoiseLocation")).toBe(true);
     expect(isLocationSlot("CallerName")).toBe(false);
-    expect(locationReadback("4200 Main Street")).toBe(
-      "I have the location as 4200 Main Street. Is that right?",
-    );
+    expect(locationReadback("4200 Main Street")).toBe("4200 Main Street — is that right?");
     expect(locationReadback("the music is loud")).toBeNull();
   });
 

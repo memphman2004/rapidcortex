@@ -65,8 +65,8 @@ vi.mock("../../../repositories/auditRepository.js", () => ({
   },
 }));
 
-vi.mock("@aws-sdk/client-ses", () => ({
-  SESClient: class {
+vi.mock("@aws-sdk/client-sesv2", () => ({
+  SESv2Client: class {
     send = (...args: unknown[]) => sesSend(...args);
   },
   SendEmailCommand: class {

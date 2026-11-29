@@ -5,7 +5,7 @@ import { evaluateSafety } from "./safety.js";
 import { cloneAgencyTaxonomy, validateTaxonomyEmergencyLocks } from "./taxonomy.js";
 import { PRESET_911, PRESET_CAMPUS, PRESET_VENUE, resolveAgencyTaxonomy } from "./taxonomy-presets.js";
 
-describe("Nexiq taxonomy presets", () => {
+describe("NexCort Connect taxonomy presets", () => {
   it("preset_911 keeps the original 13 types and adds city desks", () => {
     const ids = PRESET_911.callTypes.map((t) => t.id);
     expect(ids.filter((id) => (CALL_TRIAGE_CLASSIFICATIONS as readonly string[]).includes(id))).toEqual([
@@ -85,7 +85,7 @@ describe("Nexiq taxonomy presets", () => {
   });
 });
 
-describe("Nexiq taxonomy triage", () => {
+describe("NexCort Connect taxonomy triage", () => {
   it("resolves taxonomy from agency config, not a hardcoded 911-only array", () => {
     const campus = classifyCallTriage("Can you do a wellness check on my roommate in Myers Hall?", {
       taxonomy: PRESET_CAMPUS,

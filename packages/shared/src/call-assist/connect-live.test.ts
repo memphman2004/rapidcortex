@@ -17,7 +17,7 @@ import { CALL_ASSIST_LOCALE_META } from "./lex/provisioning-types.js";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
 
-describe("Nexiq Connect live locales", () => {
+describe("NexCort Connect Connect live locales", () => {
   it("maps DTMF 1-7 onto the seven live Lex locales", () => {
     expect(CONNECT_LIVE_LEX_LOCALES).toEqual(["en_US", "es_US", "zh_CN", "zh_HK", "tl_PH", "vi_VN", "ar_AE"]);
     expect(Object.keys(CONNECT_LANGUAGE_MENU_DTMF)).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
@@ -57,7 +57,7 @@ describe("Nexiq Connect live locales", () => {
   });
 });
 
-describe("Nexiq contact flow template", () => {
+describe("NexCort Connect contact flow template", () => {
   it("sets Polly voice and language for every live locale and plays a DTMF menu", () => {
     const flow = JSON.parse(readFileSync(join(repoRoot, "connect/contact-flow-call-assist.json"), "utf8")) as {
       Actions: Array<{

@@ -1,5 +1,5 @@
 /**
- * NEXiQ City Services — Unified Inbox
+ * NexCort Connect City Services — Unified Inbox
  *
  * Types, filters, and sort helpers for the multi-channel SR inbox used
  * by supervisors and 311 coordinators. Surfaces requests from voice, SMS,

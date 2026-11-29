@@ -12,7 +12,7 @@ vi.mock("../lib/incidentReadAccess.js", () => ({
 
 vi.mock("../repositories/incidentRepository.js", () => ({
   IncidentRepository: class {
-    listByAgencyAndCallerAddressNormalized = mockListByAddr;
+    listByAgencyAndCallerAddressNormalizedSince = mockListByAddr;
   },
 }));
 

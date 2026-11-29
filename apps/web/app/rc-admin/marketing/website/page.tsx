@@ -95,14 +95,14 @@ const SEO_CHECKLIST: SeoCheck[] = [
   // Category pages
   {
     area: "Category Pages",
-    item: "/nexiq — NEXiQ non-emergency call automation",
+    item: "/nexiq — NexCort Connect non-emergency call automation",
     status: "done",
     note: "Created Nov 2026 with full content, FAQs, and structured data.",
     href: "/nexiq",
   },
   {
     area: "Category Pages",
-    item: "/iq-vision — iQ Vision AI scene intelligence",
+    item: "/iq-vision — NexCort Vision AI scene intelligence",
     status: "done",
     note: "Created Nov 2026.",
     href: "/iq-vision",
@@ -169,7 +169,7 @@ const SEO_CHECKLIST: SeoCheck[] = [
   // Conversion tools
   {
     area: "Conversion Tools",
-    item: "/nexiq/savings-calculator — NEXiQ workload calculator",
+    item: "/nexiq/savings-calculator — NexCort Connect workload calculator",
     status: "done",
     note: "Interactive calculator with lead capture and CSV-downloadable formula transparency.",
     href: "/nexiq/savings-calculator",

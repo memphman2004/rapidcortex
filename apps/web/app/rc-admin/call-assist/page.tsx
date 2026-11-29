@@ -4,7 +4,7 @@ import { isCallAssistEnabled } from "@/lib/runtime-flags";
 import { notFound } from "next/navigation";
 
 export const metadata = {
-  title: "Nexiq",
+  title: "NexCort Connect",
   robots: { index: false, follow: false },
 };
 

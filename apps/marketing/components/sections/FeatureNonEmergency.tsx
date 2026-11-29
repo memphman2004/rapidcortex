@@ -235,7 +235,7 @@ function CallFlowPanel() {
         <span className="h-2 w-2 rounded-full bg-[#E8192C]" aria-hidden="true" />
         <span className="h-2 w-2 rounded-full bg-[#F0A020]" aria-hidden="true" />
         <span className="h-2 w-2 rounded-full bg-[#00C87A]" aria-hidden="true" />
-        <span className="ml-2 font-mono text-[11px] text-[#3A4F72]">Nexiq · non-emergency · live</span>
+        <span className="ml-2 font-mono text-[11px] text-[#3A4F72]">NexCort Connect · non-emergency · live</span>
       </div>
 
       <div className="p-4">
@@ -327,7 +327,7 @@ export function FeatureNonEmergency() {
                 }}
               >
                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#E8192C]" aria-hidden="true" />
-                NEXiQ · AI non-emergency call automation
+                NexCort Connect · AI non-emergency call automation
               </span>
             </div>
 
@@ -339,7 +339,7 @@ export function FeatureNonEmergency() {
             </h2>
 
             <p className="mb-10 text-base leading-relaxed text-[#6A7B9D] md:text-lg">
-              NEXiQ manages non-emergency volume around the clock — classifying, routing, and resolving
+              NexCort Connect manages non-emergency volume around the clock — classifying, routing, and resolving
               routine calls so dispatchers can stay focused on 911. When urgency signals appear, the call
               transfers live to a human.
             </p>

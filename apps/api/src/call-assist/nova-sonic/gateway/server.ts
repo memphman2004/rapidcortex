@@ -92,6 +92,7 @@ async function runSession(body: StartBody): Promise<void> {
     novaSonicEnabled: config?.novaSonicEnabled === true || Boolean(existing?.systemPrompt),
     agencyPrompt: config?.systemPromptAppend,
     agencyVoiceName,
+    assistantName: config?.callAssistGreeting?.assistantName,
     voiceId: body.voiceId || existing?.voiceId,
   });
   const systemPrompt = existing?.systemPrompt || decision.systemPrompt || "";

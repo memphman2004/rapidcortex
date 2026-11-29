@@ -14,6 +14,7 @@ const NEXT_PUBLIC_FLAG_VALUES: Record<string, string | undefined> = {
   NEXT_PUBLIC_ENABLE_CALL_ASSIST: process.env.NEXT_PUBLIC_ENABLE_CALL_ASSIST,
   NEXT_PUBLIC_ENABLE_CALL_ASSIST_GREETING_CONFIG: process.env.NEXT_PUBLIC_ENABLE_CALL_ASSIST_GREETING_CONFIG,
   NEXT_PUBLIC_ENABLE_CALL_ASSIST_SMS_CONFIRMATION: process.env.NEXT_PUBLIC_ENABLE_CALL_ASSIST_SMS_CONFIRMATION,
+  NEXT_PUBLIC_ENABLE_CALL_ASSIST_ASSISTANT_NAME: process.env.NEXT_PUBLIC_ENABLE_CALL_ASSIST_ASSISTANT_NAME,
   NEXT_PUBLIC_ENABLE_RC_TRANSLATE: process.env.NEXT_PUBLIC_ENABLE_RC_TRANSLATE,
   NEXT_PUBLIC_ENABLE_RC_TRANSLATE_VENUE: process.env.NEXT_PUBLIC_ENABLE_RC_TRANSLATE_VENUE,
   NEXT_PUBLIC_ENABLE_RC_TRANSLATE_CAMPUS: process.env.NEXT_PUBLIC_ENABLE_RC_TRANSLATE_CAMPUS,
@@ -240,7 +241,7 @@ export function isNg911AssistEnabled(): boolean {
   return envFlag("NEXT_PUBLIC_ENABLE_NG911_ASSIST");
 }
 
-/** Nexiq — non-emergency AI call management (ENABLE_CALL_ASSIST). */
+/** NexCort Connect — non-emergency AI call management (ENABLE_CALL_ASSIST). */
 export function isCallAssistEnabled(): boolean {
   return envFlag("NEXT_PUBLIC_ENABLE_CALL_ASSIST");
 }
@@ -248,6 +249,11 @@ export function isCallAssistEnabled(): boolean {
 /** Per-agency greeting / escalation mode config. Default on when unset. */
 export function isCallAssistGreetingConfigEnabled(): boolean {
   return envFlag("NEXT_PUBLIC_ENABLE_CALL_ASSIST_GREETING_CONFIG");
+}
+
+/** Per-agency assistant name field (default BellaCort) in the greeting editor. Default on when unset. */
+export function isCallAssistAssistantNameEnabled(): boolean {
+  return envFlag("NEXT_PUBLIC_ENABLE_CALL_ASSIST_ASSISTANT_NAME");
 }
 
 /** SMS confirmation of report number after intake. Default on when unset. */
@@ -272,22 +278,22 @@ export function isRcTranslateHospitalEnabled(): boolean {
   return envFlag("NEXT_PUBLIC_ENABLE_RC_TRANSLATE_HOSPITAL");
 }
 
-/** iQ Vision™ — AI visual intelligence. Default on when unset. */
+/** NexCort Vision™ — AI visual intelligence. Default on when unset. */
 export function isRapidVisionEnabled(): boolean {
   return envFlag("NEXT_PUBLIC_ENABLE_RAPID_VISION");
 }
 
 /**
- * iQ Vision™ — Google Nest camera source.
+ * NexCort Vision™ — Google Nest camera source.
  *
- * Guards any iQ Vision UI surface that draws from a Nest WebRTC stream
+ * Guards any NexCort Vision UI surface that draws from a Nest WebRTC stream
  * (dispatcher camera panel, incident media viewer, AI writer frame capture).
  *
- * Requires both the top-level iQ Vision gate and the Nest Connect gate to
+ * Requires both the top-level NexCort Vision gate and the Nest Connect gate to
  * be live — disabling either silently disables this sub-flag so no surface
  * ever shows a Nest stream without a valid SDM token.
  *
- * Defaults **on** when unset, matching the pattern of all other iQ Vision
+ * Defaults **on** when unset, matching the pattern of all other NexCort Vision
  * sub-flags.
  *
  * Env: NEXT_PUBLIC_ENABLE_RAPID_VISION_NEST
@@ -300,7 +306,7 @@ export function isRapidVisionNestEnabled(): boolean {
   );
 }
 
-/** iQ Vision™ — Wyze camera source. Requires Vision + Wyze Connect. Default on when unset. */
+/** NexCort Vision™ — Wyze camera source. Requires Vision + Wyze Connect. Default on when unset. */
 export function isRapidVisionWyzeEnabled(): boolean {
   return (
     isRapidVisionEnabled() &&
@@ -327,8 +333,8 @@ export function isRapidVisionTranscriptEnabled(): boolean {
 }
 
 /**
- * iQ Vision™ AI Scene Intelligence — proactive camera alerts on the dispatcher board.
- * Spec flag `NEXT_PUBLIC_ENABLE_VISION_AI`. Nested under iQ Vision. Default on when unset.
+ * NexCort Vision™ AI Scene Intelligence — proactive camera alerts on the dispatcher board.
+ * Spec flag `NEXT_PUBLIC_ENABLE_VISION_AI`. Nested under NexCort Vision. Default on when unset.
  */
 export function isRapidVisionSceneIntelEnabled(): boolean {
   return isRapidVisionEnabled() && envFlag("NEXT_PUBLIC_ENABLE_VISION_AI");
@@ -859,7 +865,7 @@ export function isTransitCamerasUiEnabled(): boolean {
   return envFlag("NEXT_PUBLIC_ENABLE_TRANSIT_CAMERAS");
 }
 
-/** NexiQ Video — agency-owned camera wall / VMS. Default on when unset. Distinct from iQ Vision. */
+/** NexiQ Video — agency-owned camera wall / VMS. Default on when unset. Distinct from NexCort Vision. */
 export function isRcVideoEnabled(): boolean {
   return envFlag("NEXT_PUBLIC_ENABLE_RC_VIDEO");
 }
@@ -916,7 +922,7 @@ export function isMarketingDashboardEnabled(): boolean {
 
 /**
  * Live Assist — manufacturer-agnostic body-worn camera monitoring and officer coaching.
- * Sub-feature of iQ Vision. Default on when unset.
+ * Sub-feature of NexCort Vision. Default on when unset.
  * Env: NEXT_PUBLIC_ENABLE_LIVE_ASSIST
  */
 export function isLiveAssistEnabled(): boolean {

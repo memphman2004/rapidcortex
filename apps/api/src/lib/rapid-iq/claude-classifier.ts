@@ -163,7 +163,7 @@ function classifySignalHeuristic(
               : "Additional procurement context is present in the excerpted passage.",
           isCampus
             ? "NexCort iQ Campus maps to campus safety / Clery-related operations when the buyer agency can be confirmed from the document."
-            : "NexCort iQ Core maps to CAD/NG911 and AI coaching needs when the buyer agency can be confirmed from the document.",
+            : "NexCort Core maps to CAD/NG911 and AI coaching needs when the buyer agency can be confirmed from the document.",
           "Confirm the purchasing agency and decision window from the original document before outreach.",
         ].join(" ")
       : "",
@@ -291,7 +291,7 @@ agencyName MUST be the purchasing agency or grant recipient named in the text â€
 aiSummary REQUIRED: 3-4 sentences that MUST include:
 1. The SPECIFIC document title and date when present (not "meeting materials").
 2. A SPECIFIC dollar amount, vendor name, vote outcome, technology, or identifiable civic document type (meeting minutes, adopted budget, CIP, RFP/RFI, contract award, sole source, cooperative purchasing). If none exist, set isRelevant: false.
-3. Why this is a direct NexCort iQ Core/Campus/Venue opportunity.
+3. Why this is a direct NexCort Core/Campus/Venue opportunity.
 4. Time-sensitive action or decision window.
 NO TEMPLATES. NO GENERIC LANGUAGE.`,
     1400,
@@ -347,7 +347,7 @@ export async function generateTalkingPoints(
     opportunity.incumbentVendor
       ? `Position NexCort iQ as a complement/displacement vs ${opportunity.incumbentVendor}.`
       : "Ask which CAD/NG911 stack they run today.",
-    `Offer a 20-minute NexCort iQ Core demo tailored to ${opportunity.agencyName}.`,
+    `Offer a 20-minute NexCort Core demo tailored to ${opportunity.agencyName}.`,
   ];
 
   // Only reuse non-empty cached points (empty [] means a prior failed generate).
@@ -490,7 +490,7 @@ export function buildOutreachFallback(
           opportunity.incumbentVendor
             ? `Position NexCort iQ as a complement/displacement vs ${opportunity.incumbentVendor}.`
             : "Ask which CAD/NG911 stack they run today.",
-          `Offer a 20-minute NexCort iQ Core demo tailored to ${opportunity.agencyName}.`,
+          `Offer a 20-minute NexCort Core demo tailored to ${opportunity.agencyName}.`,
         ];
 
   const pointsBlock = points.map((p, i) => `${i + 1}. ${p}`).join("\n");
@@ -894,7 +894,7 @@ Provide:
 3. Recent news, incidents, or events that might create technology needs
 4. Key leadership if known
 5. Budget context (county budget size, recent allocations)
-6. How NexCort iQ Core specifically fits their situation
+6. How NexCort Core specifically fits their situation
 
 Be specific and cite what you know vs what is estimated.`,
     1000,

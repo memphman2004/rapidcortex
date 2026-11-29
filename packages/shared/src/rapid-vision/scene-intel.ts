@@ -1,5 +1,5 @@
 /**
- * iQ Vision™ AI Scene Intelligence — Rekognition label → dispatcher event map.
+ * NexCort Vision™ AI Scene Intelligence — Rekognition label → dispatcher event map.
  * AI surfaces the alert; the dispatcher decides. Never auto-create an incident.
  */
 import { sceneTrainingClassForLabel } from "./scene-training.js";

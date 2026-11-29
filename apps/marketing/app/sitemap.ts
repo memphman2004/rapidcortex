@@ -71,7 +71,7 @@ const PUBLIC_ROUTES: RouteEntry[] = [
   { path: "/ng911-software", changeFrequency: "monthly", priority: 0.75 },
   { path: "/psap-software", changeFrequency: "monthly", priority: 0.75 },
 
-  // SEO keyword landings — NEXiQ / non-emergency
+  // SEO keyword landings — NexCort Connect / non-emergency
   { path: "/nexiq", changeFrequency: "weekly", priority: 0.9 },
   { path: "/ai-311", changeFrequency: "weekly", priority: 0.85 },
   { path: "/nexiq/savings-calculator", changeFrequency: "monthly", priority: 0.75 },

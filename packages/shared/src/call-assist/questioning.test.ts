@@ -6,7 +6,7 @@ import {
   spokenIntakePrompt,
 } from "./questioning.js";
 
-describe("Nexiq dynamic questioning", () => {
+describe("NexCort Connect dynamic questioning", () => {
   it("never asks after emergency", () => {
     expect(nextIntakeQuestion("EMERGENCY", {})).toBeNull();
   });

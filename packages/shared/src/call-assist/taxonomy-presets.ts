@@ -709,9 +709,9 @@ export function transferDirectoryPreset(vertical: CallAssistTaxonomyVertical): C
 
 export const DEFAULT_DISCLOSURE_BY_VERTICAL: Record<CallAssistTaxonomyVertical, string> = {
   "911":
-    "You are speaking with an AI assistant named Nexiq for {{agencyShortName}}. If this is an emergency, say emergency or hang up and dial {{emergencyLine}}.",
-  campus: "You are speaking with an AI assistant named Nexiq for {{agencyShortName}} Campus Safety.",
-  venue: "You are speaking with an AI assistant named Nexiq for {{agencyShortName}}.",
+    "You are speaking with an AI assistant named NexCort Connect for {{agencyShortName}}. If this is an emergency, say emergency or hang up and dial {{emergencyLine}}.",
+  campus: "You are speaking with an AI assistant named NexCort Connect for {{agencyShortName}} Campus Safety.",
+  venue: "You are speaking with an AI assistant named NexCort Connect for {{agencyShortName}}.",
 };
 
 export function defaultRetentionForVertical(vertical: CallAssistTaxonomyVertical): {

@@ -1,5 +1,5 @@
 /**
- * NEXiQ City Services — Service Request Analytics
+ * NexCort Connect City Services — Service Request Analytics
  *
  * Types, aggregation helpers, and computed metrics for the 311 analytics suite.
  * Used by the supervisor dashboard and the RC Admin analytics export.

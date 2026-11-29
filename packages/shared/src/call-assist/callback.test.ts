@@ -27,7 +27,7 @@ function campaign(over: Partial<CallAssistCallbackCampaign> = {}): CallAssistCal
   };
 }
 
-describe("Nexiq callback campaign", () => {
+describe("NexCort Connect callback campaign", () => {
   it("offers after hours, overflow, or an explicit callback request", () => {
     expect(
       shouldOfferCallback({

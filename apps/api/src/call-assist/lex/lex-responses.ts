@@ -149,15 +149,15 @@ export function reasonForIntent(intentName: string): TransferReason {
   return "LOW_CONFIDENCE";
 }
 
-/** Nova 2 Sonic speaks plain text. Polly still uses SSML so the name is pronounced Nex-ic. */
+/** Nova 2 Sonic speaks plain text. Polly still uses SSML so the assistant name is pronounced BELL-ah-kort. */
 export function speakForEngine(text: string, voiceEngine?: string | null): LexMessage {
   if (voiceEngine === "NOVA_SONIC") return plain(text);
   return ssml(text);
 }
 
 export function ssml(text: string): LexMessage {
-  // Same IPA as packages/shared/src/call-assist/product-name.ts — Nex-ic, stress on the first syllable.
-  const spoken = text.replace(/\bNexiq\b/g, `<phoneme alphabet="ipa" ph="ˈnɛksɪk">Nexiq</phoneme>`);
+  // Same IPA as packages/shared/src/call-assist/nexiq-identity.ts — BELL-ah-kort, stress on the first syllable.
+  const spoken = text.replace(/\bBellaCort\b/g, `<phoneme alphabet="ipa" ph="ˈbɛləˌkɔrt">BellaCort</phoneme>`);
   return { contentType: "SSML", content: `<speak>${spoken}</speak>` };
 }
 

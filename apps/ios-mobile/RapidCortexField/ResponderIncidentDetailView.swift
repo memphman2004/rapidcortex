@@ -58,7 +58,7 @@ struct ResponderIncidentDetailView: View {
                 ResponderStatusDock(assignment: liveAssignment)
             }
         }
-        .navigationTitle(projection?.incidentNumber ?? "Assignment")
+        .navigationTitle(projection?.incidentNumber ?? projection?.displayMobileCode ?? assignment.mobileIncidentCode)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await loadAll()
@@ -338,7 +338,7 @@ struct ResponderIncidentDetailView: View {
             } else {
                 ForEach(messages.suffix(15)) { msg in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(msg.senderRole) • \(msg.createdAt)")
+                        Text("\(msg.senderRole ?? "dispatch") • \(msg.createdAt)")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundColor(RCTheme.adaptiveTextSecondary)
                         Text(msg.text)
@@ -408,13 +408,17 @@ struct ResponderIncidentDetailView: View {
                 return
             }
             do {
-                let sent = try await RCAPIClient.shared.sendResponderIncidentMessage(
+                _ = try await RCAPIClient.shared.sendResponderIncidentMessage(
                     incidentId: liveAssignment.incidentId,
                     actionId: actionId,
                     text: trimmed,
-                    assignmentId: liveAssignment.assignmentId
+                    deviceId: EncryptedOutboxStore.shared.deviceId
                 )
-                messages.append(sent)
+                if let refreshed = try? await RCAPIClient.shared.listResponderIncidentMessages(
+                    incidentId: liveAssignment.incidentId
+                ) {
+                    messages = refreshed
+                }
             } catch {
                 outbox.enqueue(
                     OutboxActionPayloadDTO(

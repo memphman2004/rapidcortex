@@ -88,11 +88,12 @@ describe("canAccessCampusAdminRoutes", () => {
 describe("CAMPUS_ASSIGNABLE_ROLES", () => {
   const roleValues = CAMPUS_ASSIGNABLE_ROLES.map((r) => r.value);
 
-  it("includes all four campus roles", () => {
-    expect(roleValues).toContain("CAMPUS_ADMIN");
-    expect(roleValues).toContain("CAMPUS_SUPERVISOR");
-    expect(roleValues).toContain("CAMPUS_SECURITY");
-    expect(roleValues).toContain("CAMPUS_DISPATCH");
+  it("includes all four campus role families for both K-12 and Higher-Ed", () => {
+    for (const family of ["ADMIN", "SUPERVISOR", "SECURITY", "DISPATCH"]) {
+      expect(roleValues).toContain(`CAMPUS_${family}_K12`);
+      expect(roleValues).toContain(`CAMPUS_${family}_HIGHERED`);
+    }
+    expect(roleValues).toHaveLength(8);
   });
 
   it("does not include any PSAP roles", () => {

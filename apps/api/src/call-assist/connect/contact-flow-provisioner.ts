@@ -144,7 +144,7 @@ export class ContactFlowProvisioner {
         InstanceId: instanceId,
         Name: name,
         Type: "CONTACT_FLOW",
-        Description: `Nexiq non-emergency flow for ${agencyId}`,
+        Description: `NexCort Connect non-emergency flow for ${agencyId}`,
         Content: content,
       }),
     );

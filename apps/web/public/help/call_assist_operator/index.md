@@ -1,6 +1,6 @@
-# Nexiq Operator Overview
+# NexCort Connect Operator Overview
 
-Nexiq is **non-emergency AI intake only**. It is **not** a 911 dispatch console, not CAD, and not a replacement for telecommunicators.
+NexCort Connect is **non-emergency AI intake only**. It is **not** a 911 dispatch console, not CAD, and not a replacement for telecommunicators.
 
 ## Your job
 
@@ -11,7 +11,7 @@ Nexiq is **non-emergency AI intake only**. It is **not** a 911 dispatch console,
 
 ## Banner reminder
 
-Every Nexiq page shows that this is not a 911 emergency dispatch system. Believe the banner.
+Every NexCort Connect page shows that this is not a 911 emergency dispatch system. Believe the banner.
 
 ## Shift start
 

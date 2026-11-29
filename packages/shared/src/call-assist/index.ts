@@ -46,6 +46,7 @@ export * from "./sentiment.js";
 export * from "./transfer-ledger.js";
 export * from "./speaker-diarization.js";
 export * from "./nexiq-identity.js";
+export * from "./assistant-name-migration.js";
 export * from "./nova-sonic.js";
 export * from "./cjis-ai-gate.js";
 export * from "./sms-origination.js";

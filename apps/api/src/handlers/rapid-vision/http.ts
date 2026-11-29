@@ -72,7 +72,7 @@ async function gate(
   if (!isUserAccountActive(user)) return { response: unauthorized(ACCOUNT_INACTIVE_MESSAGE) };
   const blocked = operationalPasswordBlock(user);
   if (blocked) return { response: blocked };
-  if (!env.enableRapidVision) return { response: serviceUnavailable("iQ Vision™ is disabled") };
+  if (!env.enableRapidVision) return { response: serviceUnavailable("NexCort Vision™ is disabled") };
   // G14 — product gate: Core subscription required for Rapid Vision.
   const productDenial = await requireCore(event, user);
   if (productDenial) return { response: productDenial };
@@ -160,7 +160,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     return withCorrelationHeaders(event, notFound());
   } catch (err) {
     console.error(JSON.stringify({ msg: "vision_http_error", error: String(err) }));
-    return withCorrelationHeaders(event, serverError("iQ Vision™ request failed"));
+    return withCorrelationHeaders(event, serverError("NexCort Vision™ request failed"));
   }
 };
 

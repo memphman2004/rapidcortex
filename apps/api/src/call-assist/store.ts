@@ -149,7 +149,7 @@ export type CallAssistTenantConfig = {
   aiDisclosureRequired?: boolean;
   onboardingStatus?: string;
   /**
-   * Surge mode keeps non-urgent reports on Nexiq instead of the human queue.
+   * Surge mode keeps non-urgent reports on NexCort Connect instead of the human queue.
    * Emergencies and callers who ask for a person still transfer.
    */
   surgeMode?: boolean;
@@ -165,7 +165,7 @@ export type CallAssistTenantConfig = {
   callQualityScoringEnabled?: boolean;
   /** Always true. Lex remains available when Nova cannot take the audio. */
   novaSonicFallbackToLex?: true;
-  /** Appended under the Nexiq identity block. Cannot rename the assistant. */
+  /** Appended under the NexCort Connect identity block. Cannot rename the assistant. */
   systemPromptAppend?: string;
   callAssistGreeting?: CallAssistGreetingConfig;
   onboardingSteps?: Array<{

@@ -11,6 +11,7 @@ import type {
   TransitionTarget,
   UnitAvailabilityState,
 } from '../api/responder';
+import { deriveMobileIncidentCode, parseMobileIncidentCode } from './mobile-incident-code';
 
 export const MIN_RESPONDER_TOUCH_DP = 56;
 
@@ -42,6 +43,11 @@ export function resolveActiveMode(
   if (selected && authorized.includes(selected)) return selected;
   if (defaultMode && authorized.includes(defaultMode)) return defaultMode;
   return MODE_PRIORITY.find((m) => authorized.includes(m)) ?? authorized[0] ?? null;
+}
+
+/** Responder login only admits accounts the server granted responder or supervisor. */
+export function hasFieldResponderAccess(modes: readonly FieldOperationalMode[]): boolean {
+  return modes.includes('responder') || modes.includes('supervisor');
 }
 
 /** Expo Router href for a mode. Returns null when the mode needs a different product path. */
@@ -231,4 +237,65 @@ export function shouldLockForInactivity(params: {
   const { lastActiveAtMs, nowMs, inactivitySec } = params;
   if (!(inactivitySec > 0)) return false;
   return nowMs - lastActiveAtMs >= inactivitySec * 1000;
+}
+
+export type AppearancePreference = 'system' | 'light' | 'dark';
+
+export const APPEARANCE_OPTIONS: ReadonlyArray<{ value: AppearancePreference; label: string }> = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
+
+export function parseAppearancePreference(raw: string | null | undefined): AppearancePreference {
+  return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'system';
+}
+
+/** Resolve the effective scheme. Unknown system scheme defaults to dark (night-shift safe). */
+export function resolveFieldScheme(
+  preference: AppearancePreference,
+  system: 'light' | 'dark' | null | undefined,
+): 'light' | 'dark' {
+  if (preference === 'light' || preference === 'dark') return preference;
+  return system === 'light' ? 'light' : 'dark';
+}
+
+/** Offer form validation (incident + unit required; ids are trimmed). */
+export function validateOfferInput(input: {
+  incidentId: string;
+  unitId: string;
+  note: string;
+}): { ok: true; incidentId: string; unitId: string; note?: string } | { ok: false; message: string } {
+  const incidentId = input.incidentId.trim();
+  const unitId = input.unitId.trim();
+  const note = input.note.trim();
+  if (!incidentId) return { ok: false, message: 'Incident ID is required.' };
+  if (!unitId) return { ok: false, message: 'Select a unit.' };
+  if (note.length > 2000) return { ok: false, message: 'Note is too long (max 2000 characters).' };
+  return { ok: true, incidentId, unitId, ...(note ? { note } : {}) };
+}
+
+export type IncidentCodeMatch =
+  | { kind: 'empty' }
+  | { kind: 'incomplete' }
+  | { kind: 'none'; code: string }
+  | { kind: 'ambiguous'; code: string }
+  | { kind: 'match'; code: string; incidentId: string };
+
+/**
+ * Resolve what a supervisor typed into the "Mobile code" box against the loaded picker list.
+ * Looks tolerant (case, spaces, dashes, O/0 and I/L/1 confusion) but never guesses: a code that
+ * matches two incidents is reported as ambiguous so the supervisor picks from the list.
+ */
+export function matchIncidentCodeInput(
+  incidents: ReadonlyArray<{ incidentId: string }>,
+  input: string,
+): IncidentCodeMatch {
+  if (!input.trim()) return { kind: 'empty' };
+  const code = parseMobileIncidentCode(input);
+  if (!code) return { kind: 'incomplete' };
+  const hits = incidents.filter((i) => deriveMobileIncidentCode(i.incidentId) === code);
+  if (hits.length === 0) return { kind: 'none', code };
+  if (hits.length > 1) return { kind: 'ambiguous', code };
+  return { kind: 'match', code, incidentId: hits[0]!.incidentId };
 }

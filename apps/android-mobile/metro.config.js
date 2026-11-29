@@ -100,6 +100,8 @@ const localVolumeCrawlSkip =
         // this USB volume. Do NOT block project node_modules — packages like
         // query-string / react-native-ble-plx live only there (not hoisted),
         // and blockListing them makes index.bundle return 500 → phone timeout.
+        // Match the directory itself so the Node crawler never descends into it
+        // (a trailing-slash-only pattern still lets the crawler stat the folder).
         new RegExp(`${escapeRegExp(projectRoot)}[/\\\\]ios[/\\\\]Pods(?:[/\\\\].*)?`),
         new RegExp(`${escapeRegExp(projectRoot)}[/\\\\]ios[/\\\\]build(?:[/\\\\].*)?`),
         new RegExp(`${escapeRegExp(projectRoot)}[/\\\\]android(?:[/\\\\].*)?`),

@@ -11,7 +11,7 @@ describe("Nova Sonic stream mock", () => {
       agencyId: "kcpd",
       contactId: "c1",
       promptName: "nexcortiq-kcpd",
-      systemPrompt: "ASSISTANT IDENTITY\nYou are Nexiq.",
+      systemPrompt: "ASSISTANT IDENTITY\nYou are BellaCort.",
       config: { confirmationPrefix: "KC" } as never,
       audioSource: chunks(
         "There's a car been sitting on my street for three days.",

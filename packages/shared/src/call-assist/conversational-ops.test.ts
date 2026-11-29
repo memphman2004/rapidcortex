@@ -40,7 +40,7 @@ describe("conversational ops", () => {
         CallerName: "Sam",
       },
     });
-    expect(summary).toContain("KCPD Nexiq transfer");
+    expect(summary).toContain("KCPD NexCort Connect transfer");
     expect(summary).toContain("Type: weapons");
     expect(summary).toContain("Address: 4200 Main");
     expect(summary).toContain("Caller: Sam");

@@ -67,7 +67,7 @@ export default function PublicSafetyIntelligencePage() {
         },
       ]}
       relatedLinks={[
-        { href: "/product/core", label: "NexCort iQ Core — 911 Centers / PSAPs" },
+        { href: "/product/core", label: "NexCort Core — 911 Centers / PSAPs" },
         { href: "/ai-public-safety-software", label: "AI public safety software overview" },
         { href: "/911-dispatch-software", label: "911 dispatch software" },
         { href: "/psap-software", label: "PSAP software" },

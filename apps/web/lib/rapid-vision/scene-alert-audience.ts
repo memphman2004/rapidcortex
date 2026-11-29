@@ -1,5 +1,5 @@
 /**
- * Who sees the red iQ Vision pulse.
+ * Who sees the red NexCort Vision pulse.
  *
  * Unassociated camera alerts go to the supervisor / watch desk.
  * A PSAP call-taker does not get that interrupt, including while a 911 call

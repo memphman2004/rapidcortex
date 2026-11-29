@@ -279,7 +279,7 @@ async function handleDialogTurn(
   const now = new Date().toISOString();
 
   const config = agencyId ? await deps.getConfig(agencyId).catch(() => null) : null;
-  const shortName = config ? agencyShortName(config) : "Nexiq";
+  const shortName = config ? agencyShortName(config) : "NexCort Connect";
   const thresholds = config?.confidenceThresholds;
 
   let greetingPrefix: string | null = null;

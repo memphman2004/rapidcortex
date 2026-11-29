@@ -7,7 +7,7 @@ import {
   summarizeCallAssistQa,
 } from "./qa-suite.js";
 
-describe("Nexiq QA suite", () => {
+describe("NexCort Connect QA suite", () => {
   it("searches utterances and scores a mock checklist", () => {
     const utterances = [
       { speaker: "assistant", text: "I'm an automated assistant. This call may be recorded." },

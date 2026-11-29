@@ -87,11 +87,11 @@ function rcTranslateNavItem(href: string, feature: string, badge?: NavBadge): Na
   };
 }
 
-/** Tenant Nexiq (greeting, sessions, config) — keep separate from Lex bot fleet. */
+/** Tenant NexCort Connect (greeting, sessions, config) — keep separate from Lex bot fleet. */
 function rcCallAssistNavItem(): NavItem {
   return {
     id: "call-assist",
-    label: "Nexiq",
+    label: "NexCort Connect",
     href: "/rc-admin/call-assist",
     icon: "PhoneIncoming",
     feature: "callAssist",
@@ -155,7 +155,7 @@ function rcDocumentLibraryNavItem(): NavItem {
       },
       {
         id: "document-library-call-assist",
-        label: "Nexiq",
+        label: "NexCort Connect",
         href: "/rc-admin/document-library/call-assist",
         icon: "PhoneIncoming",
       },
@@ -188,7 +188,7 @@ function appendStaffGuideNav(nav: RoleNav, href: string): RoleNav {
 function rcCallAssistBotsNavItem(): NavItem {
   return {
     id: "call-assist-bots",
-    label: "Nexiq bots",
+    label: "NexCort Connect bots",
     href: "/rc-admin/call-assist/bots",
     icon: "Bot",
     feature: "callAssist",
@@ -887,7 +887,7 @@ export function getDispatcherNav(jurisdiction: string): RoleNav {
           { id: "intake",        label: "Intake",          href: `${j}/dispatcher`, icon: "PhoneIncoming" },
           { id: "triage",        label: "Triage",          href: `${j}/dispatcher/non-emergency`, icon: "ScanLine",
             feature: "nonEmergencyTriage" },
-          { id: "call-assist",   label: "Nexiq",     href: `${j}/call-assist`, icon: "PhoneIncoming",
+          { id: "call-assist",   label: "NexCort Connect",     href: `${j}/call-assist`, icon: "PhoneIncoming",
             feature: "callAssist" },
           rcTranslateNavItem(`${j}/translate`, "rcTranslate"),
           { id: "transcription", label: "Transcription",   href: `${j}/dispatcher#cad-transcript`, icon: "FileText" },
@@ -899,7 +899,7 @@ export function getDispatcherNav(jurisdiction: string): RoleNav {
             feature: "cadConnector" },
           { id: "history",       label: "History",         href: `${j}/history`,        icon: "Clock" },
           { id: "media",         label: "Media",           href: `${j}/media`,          icon: "Video" },
-          { id: "rapid-vision",  label: "iQ Vision",    href: `${j}/vision`, icon: "Eye",
+          { id: "rapid-vision",  label: "NexCort Vision",    href: `${j}/vision`, icon: "Eye",
             feature: "rapidVision" },
           { id: "live-assist",   label: "Live Assist",  href: `${j}/vision?tab=live-assist`, icon: "Video",
             feature: "liveAssist" },
@@ -936,7 +936,7 @@ export function getSupervisorNav(jurisdiction: string): RoleNav {
           { id: "incidents",     label: "Incidents",       href: `${j}/dispatcher`, icon: "AlertCircle" },
           { id: "non-emergency", label: "Non-Emergency",   href: `${j}/dispatcher/non-emergency`, icon: "ScanLine",
             feature: "nonEmergencyTriage" },
-          { id: "call-assist",   label: "Nexiq",     href: `${j}/call-assist`, icon: "PhoneIncoming",
+          { id: "call-assist",   label: "NexCort Connect",     href: `${j}/call-assist`, icon: "PhoneIncoming",
             feature: "callAssist" },
           rcTranslateNavItem(`${j}/translate`, "rcTranslate"),
           { id: "cad-queue",     label: "CAD Queue",       href: `${j}/review`,             icon: "Radio",
@@ -960,7 +960,7 @@ export function getSupervisorNav(jurisdiction: string): RoleNav {
         items: [
           { id: "qa",            label: "QA & Coaching",   href: `${j}/qa`, icon: "ClipboardCheck",
             feature: "qaScoringEnabled" },
-          { id: "call-assist-qa", label: "Nexiq QA", href: `${j}/call-assist/qa`, icon: "ClipboardCheck",
+          { id: "call-assist-qa", label: "NexCort Connect QA", href: `${j}/call-assist/qa`, icon: "ClipboardCheck",
             feature: "callAssist" },
           { id: "team",          label: "Team Performance",href: `${j}/supervisor/team-performance`, icon: "Users" },
           { id: "reports",       label: "Reports",         href: `${j}/supervisor/reports`, icon: "BarChart3" },
@@ -1091,7 +1091,7 @@ export function getAgencyAdminNav(jurisdiction: string): RoleNav {
             feature: "ng911Assist" },
           { id: "ng911-metrics", label: "NG9-1-1 Metrics", href: `${j}/admin/ng911/metrics`, icon: "BarChart3",
             feature: "ng911Assist" },
-          { id: "call-assist-admin", label: "Nexiq", href: `${j}/call-assist/admin`, icon: "PhoneIncoming",
+          { id: "call-assist-admin", label: "NexCort Connect", href: `${j}/call-assist/admin`, icon: "PhoneIncoming",
             feature: "callAssist" },
           { id: "nexiq-vault-admin", label: "NexiQ Vault", href: `${j}/admin/vault`, icon: "FolderOpen",
             feature: "nexiqVault" },
@@ -1183,7 +1183,7 @@ export function getAgencyItNav(jurisdiction: string): RoleNav {
             feature: "ng911Assist" },
           { id: "ng911-metrics", label: "NG9-1-1 Metrics", href: `${j}/admin/ng911/metrics`, icon: "BarChart3",
             feature: "ng911Assist" },
-          { id: "call-assist-admin", label: "Nexiq", href: `${j}/call-assist/admin`, icon: "PhoneIncoming",
+          { id: "call-assist-admin", label: "NexCort Connect", href: `${j}/call-assist/admin`, icon: "PhoneIncoming",
             feature: "callAssist" },
           rcTranslateNavItem(`${j}/translate`, "rcTranslate"),
         ],
@@ -1281,10 +1281,10 @@ export function getAnalystNav(jurisdiction: string): RoleNav {
           { id: "history",       label: "History",         href: `${j}/history`,            icon: "Clock" },
           { id: "cad-connector", label: "CAD Connector",   href: `${j}/cad/incidents`,      icon: "Radio",
             feature: "cadConnector" },
-          { id: "call-assist",   label: "Nexiq",     href: `${j}/call-assist`,        icon: "PhoneIncoming",
+          { id: "call-assist",   label: "NexCort Connect",     href: `${j}/call-assist`,        icon: "PhoneIncoming",
             feature: "callAssist" },
           rcTranslateNavItem(`${j}/translate`, "rcTranslate"),
-          { id: "call-assist-qa", label: "Nexiq QA", href: `${j}/call-assist/qa`, icon: "ClipboardCheck",
+          { id: "call-assist-qa", label: "NexCort Connect QA", href: `${j}/call-assist/qa`, icon: "ClipboardCheck",
             feature: "callAssist" },
         ],
       },
@@ -1317,10 +1317,10 @@ export function getAuditorNav(jurisdiction: string): RoleNav {
             feature: "cadWriteback" },
           { id: "cad-connector", label: "CAD Connector",   href: `${j}/cad/audit`,          icon: "Radio",
             feature: "cadConnector" },
-          { id: "call-assist-records", label: "Nexiq Records", href: `${j}/call-assist/records`, icon: "Scale",
+          { id: "call-assist-records", label: "NexCort Connect Records", href: `${j}/call-assist/records`, icon: "Scale",
             feature: "callAssist" },
           rcTranslateNavItem(`${j}/translate`, "rcTranslate"),
-          { id: "call-assist-qa", label: "Nexiq QA", href: `${j}/call-assist/qa`, icon: "ClipboardCheck",
+          { id: "call-assist-qa", label: "NexCort Connect QA", href: `${j}/call-assist/qa`, icon: "ClipboardCheck",
             feature: "callAssist" },
           { id: "access",        label: "Access Reports",  href: `${j}/reports`,            icon: "UserCheck",
             badge: { type: "label", text: "VIEW ONLY", color: "slate" } },
@@ -2163,7 +2163,7 @@ function callAssistLiveItem(home: string): NavItem {
 export function getCallAssistOperatorNav(): RoleNav {
   return {
     accent: "teal",
-    roleBadge: "NEXIQ",
+    roleBadge: "NexCort Connect",
     sections: [
       {
         id: "ops",
@@ -2180,7 +2180,7 @@ export function getCallAssistOperatorNav(): RoleNav {
 export function getCallAssistSupervisorNav(): RoleNav {
   return {
     accent: "teal",
-    roleBadge: "NEXIQ · SUPERVISOR",
+    roleBadge: "NexCort Connect · SUPERVISOR",
     sections: [
       {
         id: "ops",
@@ -2199,7 +2199,7 @@ export function getCallAssistSupervisorNav(): RoleNav {
 export function getCallAssistAdminNav(): RoleNav {
   return {
     accent: "teal",
-    roleBadge: "NEXIQ · ADMIN",
+    roleBadge: "NexCort Connect · ADMIN",
     sections: [
       {
         id: "ops",

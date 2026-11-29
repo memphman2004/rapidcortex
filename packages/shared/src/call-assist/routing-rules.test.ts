@@ -5,7 +5,7 @@ import {
   matchesCallAssistTimeWindow,
 } from "./routing-rules.js";
 
-describe("Nexiq routing rules", () => {
+describe("NexCort Connect routing rules", () => {
   const rules = defaultCallAssistRoutingRules("kcpd");
 
   it("routes suspicious vehicle to PATROL", () => {

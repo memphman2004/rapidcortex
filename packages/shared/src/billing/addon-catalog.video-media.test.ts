@@ -33,7 +33,7 @@ describe("standalone video/media addon SKUs", () => {
     expect(PRICING_DEFAULTS["milestone.xprotect"]).toBe(2500);
   });
 
-  it("relabels facility camera packs away from iQ Vision naming", () => {
+  it("relabels facility camera packs away from NexCort Vision naming", () => {
     expect(getAddonByKey("feature_addons.rc_connect_standard").name).toMatch(/Facility cameras/i);
     expect(getAddonByKey("feature_addons.rc_connect_professional").name).toMatch(/Facility cameras/i);
     expect(getAddonByKey("feature_addons.rc_connect_enterprise").name).toMatch(/Facility cameras/i);

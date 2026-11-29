@@ -68,7 +68,7 @@ export async function scoreCallAssistSession(opts: {
         {
           templateId: "call-assist-qa",
           agencyId: opts.session.agencyId,
-          name: "Nexiq QA",
+          name: "NexCort Connect QA",
           version: 1,
           checklistItems: CALL_ASSIST_QA_CHECKLIST.map((c) => ({ id: c.id, label: c.label, weight: c.weight })),
           createdAt: opts.session.createdAt,

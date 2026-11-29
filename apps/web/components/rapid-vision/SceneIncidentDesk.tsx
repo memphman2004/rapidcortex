@@ -165,7 +165,7 @@ export function SceneIncidentDesk() {
       <section className="rounded-lg border border-slate-800 p-4">
         <h2 className="text-sm font-semibold text-white">Labeled test</h2>
         <p className="mt-1 text-xs text-slate-500">
-          This opens one preliminary iQ Vision incident marked TEST. It notifies the watch desk. It does not interrupt a call-taker&apos;s active 911 call, and it does not create a CAD incident.
+          This opens one preliminary NexCort Vision incident marked TEST. It notifies the watch desk. It does not interrupt a call-taker&apos;s active 911 call, and it does not create a CAD incident.
         </p>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <label className="text-xs text-slate-400">
@@ -198,7 +198,7 @@ export function SceneIncidentDesk() {
             {selected.label}
           </p>
           <h2 className="mt-1 text-sm font-semibold text-white">
-            iQ Vision incident {selected.id}
+            NexCort Vision incident {selected.id}
           </h2>
           <p className="text-xs text-slate-400">
             {selected.zoneLabel} · {selected.cameraName} · {selected.status} · model {selected.modelVersion}

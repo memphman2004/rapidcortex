@@ -112,7 +112,6 @@ final class EncryptedOutboxStore: ObservableObject {
         do {
             let batchReq = BatchSyncRequestDTO(
                 deviceId: deviceId,
-                sessionEpoch: FieldBootstrapStore.shared.sessionEpoch,
                 actions: Array(queued.prefix(25).map(\.payload))
             )
             let resp = try await RCAPIClient.shared.batchSyncResponderOutbox(batchReq)
@@ -120,12 +119,12 @@ final class EncryptedOutboxStore: ObservableObject {
                 guard let idx = entries.firstIndex(where: { $0.payload.actionId == result.actionId }) else {
                     continue
                 }
-                switch result.status {
-                case "APPLIED", "DUPLICATE_REPLAY", "PENDING_CAD_CONFIRMATION":
+                switch result.outcome {
+                case "APPLIED", "DUPLICATE_REPLAY", "PENDING_CAD":
                     entries.remove(at: idx)
                 default:
                     entries[idx].syncStatus = .conflictOrFailed
-                    entries[idx].lastErrorMessage = result.message ?? "Conflict (\(result.status))"
+                    entries[idx].lastErrorMessage = result.message ?? "Not applied (\(result.outcome))"
                 }
             }
             persistToEncryptedDisk()

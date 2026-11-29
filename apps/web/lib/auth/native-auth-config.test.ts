@@ -21,6 +21,20 @@ describe("native auth config", () => {
   });
 
   it("loads and normalizes configured values", () => {
+    // Ambient shell/CI values must not leak in: runtime vars take priority over NEXT_PUBLIC_*.
+    for (const name of [
+      "COGNITO_DOMAIN",
+      "COGNITO_CLIENT_ID",
+      "COGNITO_NATIVE_CLIENT_ID",
+      "NEXT_PUBLIC_COGNITO_NATIVE_CLIENT_ID",
+      "COGNITO_REGION",
+      "AWS_REGION",
+      "COGNITO_TOKEN_ENDPOINT",
+      "NEXT_PUBLIC_NATIVE_REDIRECT_URI",
+      "NEXT_PUBLIC_NATIVE_LOGOUT_URI",
+    ]) {
+      delete process.env[name];
+    }
     process.env.NEXT_PUBLIC_COGNITO_DOMAIN = "example.auth.us-east-1.amazoncognito.com";
     process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID = "abc123";
     process.env.NEXT_PUBLIC_COGNITO_REGION = "us-east-1";

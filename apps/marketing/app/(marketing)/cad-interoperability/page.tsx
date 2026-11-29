@@ -84,7 +84,7 @@ export default function CadInteroperabilityPage() {
       relatedLinks={[
         { href: "/cad-integration", label: "CAD Integration for 911 Centers" },
         { href: "/ng911-software", label: "NG911 Modernization Software" },
-        { href: "/product/core", label: "NexCort iQ Core — 911 / PSAP Platform" },
+        { href: "/product/core", label: "NexCort Core — 911 / PSAP Platform" },
         { href: "/grants", label: "Funding and Grant Resources" },
         { href: "/free-60-day-pilot", label: "Apply for a Free 60-Day Pilot" },
         { href: "/contact-sales", label: "Talk with Sales About CAD Interoperability" },

@@ -87,7 +87,7 @@ export function marksFromDetectedText(lines: readonly string[]): OverlayMark[] {
     if (!value || value.length > 80) continue;
     if (/^(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?|\d{4}-\d{2}-\d{2}(?:[ t]\d{2}:\d{2}(?::\d{2})?)?)$/i.test(value)) {
       marks.push({ kind: "timestamp", value });
-    } else if (/\b(?:watermark|logo|copyright)\b/i.test(value) || value.includes("©") || /iq\s*vision/i.test(value)) {
+    } else if (/\b(?:watermark|logo|copyright)\b/i.test(value) || value.includes("©") || /(?:iq|nexcort)\s*vision/i.test(value)) {
       marks.push({ kind: "logo", value });
     } else {
       marks.push({ kind: "text", value });
@@ -104,7 +104,7 @@ function metadataMarks(lines: readonly string[]): OverlayMark[] {
   const marks: OverlayMark[] = [];
   for (const raw of lines) {
     const value = raw.trim();
-    if (/iq\s*vision/i.test(value)) marks.push({ kind: "logo", value: "iQ Vision" });
+    if (/(?:iq|nexcort)\s*vision/i.test(value)) marks.push({ kind: "logo", value: "NexCort Vision" });
     if (/^(?:watermark|logo|copyright)$/i.test(value) || value === "©") marks.push({ kind: "logo", value });
     if (/^(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?|\d{4}-\d{2}-\d{2}(?:[ t]\d{2}:\d{2}(?::\d{2})?)?)$/i.test(value)) {
       marks.push({ kind: "timestamp", value });
@@ -116,7 +116,7 @@ function metadataMarks(lines: readonly string[]): OverlayMark[] {
 /** Reads overlay text the file actually carries. A prompt sentence is not treated as a watermark. */
 export function embeddedOverlayMarks(bytes: Buffer, contentType: string): OverlayMark[] {
   const lines: string[] = [];
-  if (/iq\s*vision/i.test(bytes.toString("latin1"))) lines.push("iQ Vision");
+  if (/(?:iq|nexcort)\s*vision/i.test(bytes.toString("latin1"))) lines.push("NexCort Vision");
   if (contentType === "image/png" && bytes.length > 8) {
     let offset = 8;
     while (offset + 12 <= bytes.length) {

@@ -178,7 +178,7 @@ export class AnalysisService {
         input.systemPrompt = pack.body;
         if (pack.versionLabel) cfg = { ...cfg, promptVersion: pack.versionLabel };
       } catch {
-        // Nexiq CMS is optional on analysis Lambdas without CALL_ASSIST_TABLE.
+        // NexCort Connect CMS is optional on analysis Lambdas without CALL_ASSIST_TABLE.
       }
     }
 

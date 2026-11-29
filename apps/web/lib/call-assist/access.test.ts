@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { canAdminCallAssist, canRunCallAssistDemo, canSeeAgencySwitcher, canSetCallAssistVertical, canViewCallAssist } from "./access";
 
-describe("Nexiq web access", () => {
-  it("lets Nexiq–only operators view sessions without admin", () => {
+describe("NexCort Connect web access", () => {
+  it("lets NexCort Connect–only operators view sessions without admin", () => {
     expect(canViewCallAssist("call_assist_operator")).toBe(true);
     expect(canAdminCallAssist("call_assist_operator")).toBe(false);
     expect(canAdminCallAssist("call_assist_admin")).toBe(true);

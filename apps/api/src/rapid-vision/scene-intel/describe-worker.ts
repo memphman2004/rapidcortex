@@ -87,7 +87,7 @@ export async function describeAndUpdate(message: SceneDescribeMessage): Promise<
       await sns.send(
         new PublishCommand({
           TopicArn: topic,
-          Subject: `iQ Vision ${next.severity.toUpperCase()}: ${next.shortLabel}`,
+          Subject: `NexCort Vision ${next.severity.toUpperCase()}: ${next.shortLabel}`,
           Message: JSON.stringify({
             agencyId: next.agencyId,
             eventId: next.eventId,

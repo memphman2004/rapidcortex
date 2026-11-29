@@ -83,13 +83,13 @@ export function getRoleHeaderBadgeLabel(role: string | undefined | null): string
       return "TRANSIT OPERATOR";
     case "call_assist_admin":
     case "CALL_ASSIST_ADMIN":
-      return "NEXIQ ADMIN";
+      return "NexCort Connect ADMIN";
     case "call_assist_supervisor":
     case "CALL_ASSIST_SUPERVISOR":
-      return "NEXIQ SUPERVISOR";
+      return "NexCort Connect SUPERVISOR";
     case "call_assist_operator":
     case "CALL_ASSIST_OPERATOR":
-      return "NEXIQ";
+      return "NexCort Connect";
     default:
       return null;
   }

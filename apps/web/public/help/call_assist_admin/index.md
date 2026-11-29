@@ -1,6 +1,6 @@
-# Nexiq Admin Overview
+# NexCort Connect Admin Overview
 
-Admin configures **bots, knowledge, users, records, and demo runners** for non-emergency Nexiq. CAD write-back stays fail-closed.
+Admin configures **bots, knowledge, users, records, and demo runners** for non-emergency NexCort Connect. CAD write-back stays fail-closed.
 
 ## Admin home
 

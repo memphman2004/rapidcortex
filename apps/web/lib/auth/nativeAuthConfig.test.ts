@@ -17,6 +17,9 @@ describe("nativeAuthConfig", () => {
   });
 
   it("resolves client id from runtime COGNITO_CLIENT_ID when NEXT_PUBLIC is empty", () => {
+    // A native-specific client id (set in dev shells) would take priority, so blank it.
+    vi.stubEnv("COGNITO_NATIVE_CLIENT_ID", "");
+    vi.stubEnv("NEXT_PUBLIC_COGNITO_NATIVE_CLIENT_ID", "");
     vi.stubEnv("NEXT_PUBLIC_COGNITO_CLIENT_ID", "");
     vi.stubEnv("COGNITO_CLIENT_ID", "runtime-client-id");
     expect(getNativeOAuthClientId()).toBe("runtime-client-id");

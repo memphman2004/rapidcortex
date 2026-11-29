@@ -6,7 +6,7 @@ import {
   type CallAssistLocale,
 } from "./lex/provisioning-types.js";
 
-/** Lex locales Amazon Connect can select on a live Nexiq DID. fr_CA stays typed-only. */
+/** Lex locales Amazon Connect can select on a live NexCort Connect DID. fr_CA stays typed-only. */
 export const CONNECT_LIVE_LEX_LOCALES: readonly CallAssistLocale[] = [
   "en_US",
   "es_US",

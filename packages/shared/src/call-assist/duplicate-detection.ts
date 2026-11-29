@@ -1,5 +1,5 @@
 /**
- * NEXiQ City Services — Duplicate Detection
+ * NexCort Connect City Services — Duplicate Detection
  *
  * When a new service request is submitted, compare it against recent open SRs
  * to surface potential duplicates before creating a new record.

@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { canViewCampusNavItem, canViewVenueNavItem } from "./venue-nav-access";
 
 describe("venue QR nav", () => {
-  it("shows QR nav for venue admin and supervisor only", () => {
+  it("shows QR nav for venue admin, supervisor, and operator only", () => {
     expect(canViewVenueNavItem("qr", "VENUE_ADMIN")).toBe(true);
     expect(canViewVenueNavItem("qr", "VENUE_SUPERVISOR")).toBe(true);
-    expect(canViewVenueNavItem("qr", "VENUE_OPERATOR")).toBe(false);
+    expect(canViewVenueNavItem("qr", "VENUE_OPERATOR")).toBe(true);
     expect(canViewVenueNavItem("qr", "VENUE_SECURITY")).toBe(false);
   });
 });

@@ -10,7 +10,7 @@ import {
 function subscriberAgencyAdmin(): UserContext {
   return {
     userId: "u1",
-    agencyId: "a1",
+    agencyId: "columbus",
     role: "agencyadmin",
     email: "admin@example.gov",
     planId: "enterprise_statewide",
@@ -47,16 +47,10 @@ describe("resolvePostLoginNavigationHref", () => {
 });
 
 describe("resolveProductDashboardFromRoleAndAgency", () => {
-  it("sends RC internal roles to concrete dashboard routes", () => {
-    expect(resolveProductDashboardFromRoleAndAgency("rcsuperadmin", "__platform__")).toBe(
-      "/rc-admin/dashboard",
-    );
-    expect(resolveProductDashboardFromRoleAndAgency("rcadmin", "__platform__")).toBe(
-      "/rc-admin/dashboard",
-    );
-    expect(resolveProductDashboardFromRoleAndAgency("rcitadmin", "__platform__")).toBe(
-      "/rc-admin/infrastructure",
-    );
+  it("returns no product dashboard for platform roles (RC home is resolved by the caller)", () => {
+    for (const role of ["rcsuperadmin", "rcadmin", "rcitadmin"]) {
+      expect(resolveProductDashboardFromRoleAndAgency(role, "__platform__")).toBe("");
+    }
   });
 });
 
@@ -66,7 +60,7 @@ describe("resolvePostLoginNavigationHrefAfterPasswordChange", () => {
   it("skips renewal gate and routes to role home when pwdChangeReq is still true", () => {
     const user: UserContext = {
       userId: "u-disp",
-      agencyId: "a1",
+      agencyId: "columbus",
       role: "dispatcher",
       email: "disp@example.gov",
       passwordChangeRequired: true,
@@ -90,5 +84,18 @@ describe("resolvePostAuthenticationHomeHref", () => {
       passwordLastChangedAt: new Date().toISOString(),
     };
     expect(resolvePostAuthenticationHomeHref(user)).toBe("/rc-admin/dashboard");
+  });
+
+  it("sends rcadmin and rcitadmin to their concrete RC admin routes", () => {
+    const base = {
+      userId: "u-rc",
+      agencyId: "__platform__",
+      email: "rc@example.com",
+      passwordLastChangedAt: new Date().toISOString(),
+    };
+    expect(resolvePostAuthenticationHomeHref({ ...base, role: "rcadmin" } as UserContext)).toBe("/rc-admin/dashboard");
+    expect(resolvePostAuthenticationHomeHref({ ...base, role: "rcitadmin" } as UserContext)).toBe(
+      "/rc-admin/infrastructure",
+    );
   });
 });

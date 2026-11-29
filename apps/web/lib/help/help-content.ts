@@ -437,13 +437,13 @@ const RC_SUPERADMIN_HELP: HelpIndex = [
   },
 ];
 
-// ── Nexiq (non-emergency) ────────────────────────────────────────────
+// ── NexCort Connect (non-emergency) ────────────────────────────────────────────
 
 const CALL_ASSIST_OPERATOR_HELP: HelpIndex = [
   {
     section: "Getting Started",
     articles: [
-      { topic: "index", title: "Nexiq Operator Overview", description: "Non-emergency AI intake — not a 911 dispatch console." },
+      { topic: "index", title: "NexCort Connect Operator Overview", description: "Non-emergency AI intake — not a 911 dispatch console." },
     ],
   },
   {
@@ -460,14 +460,14 @@ const CALL_ASSIST_SUPERVISOR_HELP: HelpIndex = [
   {
     section: "Getting Started",
     articles: [
-      { topic: "index", title: "Nexiq Supervisor Overview", description: "Live oversight and QA for non-emergency Nexiq." },
+      { topic: "index", title: "NexCort Connect Supervisor Overview", description: "Live oversight and QA for non-emergency NexCort Connect." },
     ],
   },
   {
     section: "Floor & QA",
     articles: [
       { topic: "live-oversight", title: "Live Oversight", description: "Spot long loops, low confidence, and emergency flags." },
-      { topic: "qa", title: "Nexiq QA", description: "Score transcripts, call-class, and emergency recognition." },
+      { topic: "qa", title: "NexCort Connect QA", description: "Score transcripts, call-class, and emergency recognition." },
     ],
   },
 ];
@@ -476,16 +476,16 @@ const CALL_ASSIST_ADMIN_HELP: HelpIndex = [
   {
     section: "Getting Started",
     articles: [
-      { topic: "index", title: "Nexiq Admin Overview", description: "Bots, knowledge, users, records, and demo runner." },
+      { topic: "index", title: "NexCort Connect Admin Overview", description: "Bots, knowledge, users, records, and demo runner." },
     ],
   },
   {
     section: "Administration",
     articles: [
-      { topic: "configuration", title: "Nexiq Configuration", description: "Greeting, disclosure, KB, thresholds, transfer destination." },
-      { topic: "users", title: "Nexiq Users", description: "Invite admin, supervisor, and operator seats only." },
+      { topic: "configuration", title: "NexCort Connect Configuration", description: "Greeting, disclosure, KB, thresholds, transfer destination." },
+      { topic: "users", title: "NexCort Connect Users", description: "Invite admin, supervisor, and operator seats only." },
       { topic: "demo-runner", title: "Demo Runner", description: "Seeded evaluation scenarios for stakeholders." },
-      { topic: "records", title: "Nexiq Records", description: "Session records for QA and records requests." },
+      { topic: "records", title: "NexCort Connect Records", description: "Session records for QA and records requests." },
     ],
   },
 ];

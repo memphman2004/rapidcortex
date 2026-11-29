@@ -32,6 +32,10 @@ import {
   responderAuthzService,
   ResponderForbiddenError,
 } from "../../field/responder/authz.js";
+import {
+  AmbiguousMobileCodeError,
+  responderIncidentDirectory,
+} from "../../field/responder/incidentDirectory.js";
 import { responderProjectionService } from "../../field/responder/projection.js";
 import { responderPushDeliveryService } from "../../field/responder/pushDeliveryService.js";
 import { unitAvailabilityService } from "../../field/responder/unitAvailabilityService.js";
@@ -520,9 +524,22 @@ export async function handleFieldResponderRoutes(params: {
       }
     }
 
-    // Incident-scoped Responder routes: /api/field/responder/incidents/{incidentId}[/...]
+    // GET /api/field/responder/incidents (supervisor offer picker — minimal summaries only)
+    if (method === "GET" && rParts[0] === "incidents" && rParts.length === 1) {
+      await responderAuthzService.requirePermission(principal, "responder.assignments.manage");
+      const items = await responderIncidentDirectory.listOfferable(principal);
+      return ok({ items, serverTime: new Date().toISOString() });
+    }
+
+    // Incident-scoped Responder routes: /api/field/responder/incidents/{incidentId|mobileCode}[/...]
     if (rParts[0] === "incidents" && rParts[1]) {
-      const incidentId = rParts[1];
+      // A mobile code (MI-7K3-Q9X) is resolved inside the caller's agency; raw IDs pass through.
+      const resolvedIncidentId = await responderIncidentDirectory.resolveIncidentRef(
+        principal,
+        rParts[1],
+      );
+      if (!resolvedIncidentId) return notFound("Incident not found");
+      const incidentId = resolvedIncidentId;
 
       // POST /api/field/responder/incidents/{incidentId}/assignments (Offer)
       if (method === "POST" && rParts[2] === "assignments" && rParts.length === 3) {
@@ -758,6 +775,9 @@ export async function handleFieldResponderRoutes(params: {
         },
         409,
       );
+    }
+    if (err instanceof AmbiguousMobileCodeError) {
+      return jsonStatus({ error: err.message, errorCode: err.errorCode }, 409);
     }
     if (err instanceof ResponderTransitionError) {
       return jsonStatus(

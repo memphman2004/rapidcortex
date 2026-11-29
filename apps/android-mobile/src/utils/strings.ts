@@ -56,6 +56,8 @@ export const Strings = {
     venueCampusSubtitle: 'Sign management and field deployment tools',
     commandTitle: 'NC Command',
     commandSubtitle: 'View, communicate, and coach. Not a CAD dispatch console.',
+    responderTitle: 'NC Responder',
+    responderSubtitle: 'Receive assignments, update status, and stay in sync with dispatch.',
   },
 
   auth: {
@@ -74,6 +76,7 @@ export const Strings = {
     venueTools: 'Venue Tools',
     campusTools: 'Campus Tools',
     commandTools: 'Field Command',
+    responderTools: 'Field Responder',
     venueCampusTools: 'Venue & Campus Tools',
     noAccountContactAdmin: "Don't have an account? Contact your NexCort iQ administrator.",
     faceIdPrompt: 'Allow NexCort iQ to use Face ID for secure login.',
@@ -92,6 +95,8 @@ export const Strings = {
         'Your account does not have access to campus tools. Contact your administrator.',
       commandAccessDenied:
         'Your account does not have access to Field Command. Contact your administrator.',
+      responderAccessDenied:
+        'Your account is not authorized for Field Responder tools. Contact your administrator.',
     },
   },
 

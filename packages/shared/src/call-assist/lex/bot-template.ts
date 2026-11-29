@@ -7,7 +7,8 @@ import type { CallAssistLocale } from "./provisioning-types.js";
 
 export const BOT_TEMPLATE_VERSION = "2026-10-04.1";
 
-export const BOT_TEMPLATE_INTENT_NAMES = [
+/** The 20 intents defined in `infra/lex/bot-spec.json` (the universal bot template). */
+export const BOT_TEMPLATE_CANONICAL_INTENT_NAMES = [
   "EmergencyEscalation",
   "RequestHuman",
   "NoiseComplaint",
@@ -28,6 +29,10 @@ export const BOT_TEMPLATE_INTENT_NAMES = [
   "InformationRequest",
   "Welcome",
   "FallbackIntent",
+] as const;
+
+/** 311 municipal-service intents (taxonomy-311). Classified by the dialog hook, not in bot-spec.json. */
+export const BOT_TEMPLATE_MUNICIPAL_INTENT_NAMES = [
   "ReportRoadsInfrastructure",
   "ReportStreetLighting",
   "ReportTrafficSignsMarkings",
@@ -48,6 +53,12 @@ export const BOT_TEMPLATE_INTENT_NAMES = [
   "RequestGovernmentInformation",
   "ReportSpecialEventIssue",
   "CheckServiceRequestStatus",
+] as const;
+
+/** Every intent name the platform recognizes (canonical + municipal 311). */
+export const BOT_TEMPLATE_INTENT_NAMES = [
+  ...BOT_TEMPLATE_CANONICAL_INTENT_NAMES,
+  ...BOT_TEMPLATE_MUNICIPAL_INTENT_NAMES,
 ] as const;
 
 export type BotTemplateIntentName = (typeof BOT_TEMPLATE_INTENT_NAMES)[number];

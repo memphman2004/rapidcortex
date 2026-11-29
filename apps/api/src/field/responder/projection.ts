@@ -4,6 +4,7 @@ import type {
   ResponderIncidentProjection,
   ResponderPreArrivalStatus,
 } from "rapid-cortex-shared";
+import { deriveMobileIncidentCode } from "rapid-cortex-shared";
 import { env } from "../../lib/env.js";
 import { PreArrivalSessionStore } from "../../pre-arrival/session-store.js";
 import { IncidentTimelineRepository } from "../../repositories/incidentTimelineRepository.js";
@@ -82,6 +83,7 @@ export class ResponderProjectionService {
 
     const projection: ResponderIncidentProjection = {
       incidentId: incident.incidentId,
+      mobileCode: deriveMobileIncidentCode(incident.incidentId),
       incidentNumber,
       incidentType,
       priority,

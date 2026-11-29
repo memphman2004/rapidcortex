@@ -129,12 +129,12 @@ struct SupervisorOpsView: View {
             .navigationTitle("Field Supervisor")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showingOfferSheet) {
-                OfferAssignmentSheet {
+                OfferAssignmentSheet(units: summary?.units ?? []) {
                     await refreshSummary()
                 }
             }
             .sheet(item: $reassignTarget) { target in
-                ReassignUnitSheet(assignment: target) {
+                ReassignUnitSheet(assignment: target, units: summary?.units ?? []) {
                     await refreshSummary()
                 }
             }
@@ -148,7 +148,7 @@ struct SupervisorOpsView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            summary = try await RCAPIClient.shared.fetchSupervisorSummary()
+            summary = try await RCAPIClient.shared.fetchSupervisorSummary(authorityMode: store.authorityMode)
             errorText = nil
         } catch {
             errorText = error.localizedDescription
@@ -197,7 +197,7 @@ struct SupervisorOpsView: View {
                     small: true
                 )
             }
-            Text("\(item.incidentTypeSummary ?? "Incident") • \(item.locationSummary ?? item.incidentId)")
+            Text("\(item.mobileIncidentCode) • \(item.incidentTypeSummary ?? "Incident") • \(item.locationSummary ?? "Location withheld")")
                 .font(.system(size: 13))
                 .foregroundColor(RCTheme.adaptiveTextSecondary)
 
@@ -242,22 +242,45 @@ struct SupervisorOpsView: View {
 }
 
 private struct OfferAssignmentSheet: View {
+    let units: [UnitAvailabilityDTO]
     let onComplete: () async -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var incidentId = ""
+    @State private var codeText = ""
+    @State private var incidents: [ResponderIncidentSummaryDTO] = []
+    @State private var isLoadingIncidents = false
+    @State private var incidentsError: String?
     @State private var unitId = ""
     @State private var note = ""
     @State private var errorMsg: String?
     @State private var isSubmitting = false
 
+    private var selectedIncident: ResponderIncidentSummaryDTO? {
+        incidents.first { $0.incidentId == incidentId }
+    }
+
+    /// What the typed mobile code resolves to — never guesses on a duplicate.
+    private var codeHint: (text: String, isWarning: Bool)? {
+        let typed = codeText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if typed.isEmpty { return nil }
+        guard let code = MobileIncidentCode.parse(typed) else {
+            return ("Codes look like MI-7K3-Q9X. Or pick an incident below.", false)
+        }
+        let hits = incidents.filter { $0.mobileCode == code }
+        if hits.count > 1 { return ("\(code) matches more than one incident. Pick it from the list.", true) }
+        if hits.isEmpty { return (isLoadingIncidents ? "Loading incidents…" : "No active incident with code \(code).", true) }
+        return nil
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
                 RCTheme.adaptiveBg.ignoresSafeArea()
+                ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    RCField(label: "Incident ID", placeholder: "inc-...", text: $incidentId)
-                    RCField(label: "Unit ID", placeholder: "UNIT-12", text: $unitId)
+                    incidentPicker
+                    UnitPickerList(title: "UNIT", units: units, selectedUnitId: $unitId)
                     RCField(label: "Dispatcher / Supervisor Note", placeholder: "Staging instructions…", text: $note)
 
                     if let err = errorMsg {
@@ -278,18 +301,116 @@ private struct OfferAssignmentSheet: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
                     .disabled(isSubmitting || incidentId.trimmingCharacters(in: .whitespaces).isEmpty || unitId.trimmingCharacters(in: .whitespaces).isEmpty)
-
-                    Spacer()
                 }
                 .padding(18)
+                }
             }
             .navigationTitle("Offer Assignment")
             .navigationBarTitleDisplayMode(.inline)
+            .task { await loadIncidents() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
             }
+        }
+    }
+
+    private var incidentPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            RCField(label: "Mobile Code", placeholder: "MI-XXX-XXX", text: $codeText)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .onChange(of: codeText) { newValue in
+                    guard let code = MobileIncidentCode.parse(newValue) else {
+                        if !newValue.trimmingCharacters(in: .whitespaces).isEmpty { incidentId = "" }
+                        return
+                    }
+                    let hits = incidents.filter { $0.mobileCode == code }
+                    incidentId = hits.count == 1 ? hits[0].incidentId : ""
+                }
+
+            if let hint = codeHint {
+                Text(hint.text)
+                    .font(.system(size: 13))
+                    .foregroundColor(hint.isWarning ? RCTheme.amber : RCTheme.adaptiveTextSecondary)
+            }
+            if let err = incidentsError {
+                Text(err).font(.system(size: 13)).foregroundColor(RCTheme.danger)
+            }
+            if !isLoadingIncidents && incidentsError == nil && incidents.isEmpty {
+                Text("No active incidents.")
+                    .font(.system(size: 13))
+                    .foregroundColor(RCTheme.adaptiveTextSecondary)
+            }
+
+            ScrollView {
+                VStack(spacing: 8) {
+                    ForEach(incidents) { incident in
+                        incidentRow(incident)
+                    }
+                }
+            }
+            .frame(maxHeight: 260)
+
+            if let picked = selectedIncident {
+                Text("Offering to \(picked.mobileCode) • \(picked.incidentType)\(picked.addressLine.map { " • \($0)" } ?? "")")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(RCTheme.adaptiveTextPrimary)
+            }
+        }
+    }
+
+    private func incidentRow(_ incident: ResponderIncidentSummaryDTO) -> some View {
+        let isSelected = incident.incidentId == incidentId
+        return Button {
+            incidentId = incident.incidentId
+            codeText = incident.mobileCode
+            errorMsg = nil
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(incident.mobileCode + (incident.incidentNumber.map { "  ·  CAD \($0)" } ?? ""))
+                    .font(.system(size: 13, weight: .heavy))
+                    .tracking(0.6)
+                    .foregroundColor(RCTheme.amber)
+                Text("\(incident.priority) • \(incident.incidentType)")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(RCTheme.adaptiveTextPrimary)
+                if let address = incident.addressLine {
+                    Text(address)
+                        .font(.system(size: 13))
+                        .foregroundColor(RCTheme.adaptiveTextSecondary)
+                }
+                Text(incident.assignedUnitCount == 0
+                     ? "No unit assigned"
+                     : "\(incident.assignedUnitCount) unit\(incident.assignedUnitCount == 1 ? "" : "s") assigned")
+                    .font(.system(size: 12))
+                    .foregroundColor(incident.assignedUnitCount == 0 ? RCTheme.amber : RCTheme.adaptiveTextSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .frame(minHeight: RCTheme.minResponderTouchHeight)
+            .background(isSelected ? RCTheme.adaptiveSurface2 : RCTheme.adaptiveSurface1)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(isSelected ? RCTheme.amber : RCTheme.adaptiveBorder, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func loadIncidents() async {
+        isLoadingIncidents = true
+        incidentsError = nil
+        defer { isLoadingIncidents = false }
+        do {
+            incidents = try await RCAPIClient.shared.listOfferableIncidents()
+        } catch {
+            incidentsError = (error as? URLError) != nil
+                ? "Offline — the incident list needs a connection."
+                : error.localizedDescription
         }
     }
 
@@ -302,7 +423,7 @@ private struct OfferAssignmentSheet: View {
                     actionId: UUID().uuidString.lowercased(),
                     incidentId: incidentId.trimmingCharacters(in: .whitespacesAndNewlines),
                     unitId: unitId.trimmingCharacters(in: .whitespacesAndNewlines),
-                    callSign: nil,
+                    callSign: units.first { $0.unitId == unitId }?.callSign,
                     assignedUserIds: [],
                     dispatcherNote: note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : note
                 )
@@ -317,6 +438,7 @@ private struct OfferAssignmentSheet: View {
 
 private struct ReassignUnitSheet: View {
     let assignment: ResponderAssignmentDTO
+    let units: [UnitAvailabilityDTO]
     let onComplete: () async -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -329,12 +451,18 @@ private struct ReassignUnitSheet: View {
         NavigationStack {
             ZStack {
                 RCTheme.adaptiveBg.ignoresSafeArea()
+                ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Atomically closes Unit \(assignment.unitId) as REASSIGNED and dispatches the replacement unit.")
                         .font(.system(size: 13))
                         .foregroundColor(RCTheme.adaptiveTextSecondary)
 
-                    RCField(label: "Replacement Unit ID", placeholder: "UNIT-14", text: $replacementUnitId)
+                    UnitPickerList(
+                        title: "REPLACEMENT UNIT",
+                        units: units,
+                        selectedUnitId: $replacementUnitId,
+                        excludingUnitId: assignment.unitId
+                    )
                     RCField(label: "Reason", placeholder: "Closer unit available", text: $reason)
 
                     if let err = errorMsg {
@@ -355,10 +483,9 @@ private struct ReassignUnitSheet: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                     }
                     .disabled(isSubmitting || replacementUnitId.trimmingCharacters(in: .whitespaces).isEmpty || reason.trimmingCharacters(in: .whitespaces).isEmpty)
-
-                    Spacer()
                 }
                 .padding(18)
+                }
             }
             .navigationTitle("Reassign Unit")
             .navigationBarTitleDisplayMode(.inline)
@@ -380,13 +507,82 @@ private struct ReassignUnitSheet: View {
                     actionId: UUID().uuidString.lowercased(),
                     expectedVersion: assignment.version,
                     replacementUnitId: replacementUnitId.trimmingCharacters(in: .whitespacesAndNewlines),
-                    replacementCallSign: nil,
+                    replacementCallSign: units.first { $0.unitId == replacementUnitId }?.callSign,
                     reason: reason.trimmingCharacters(in: .whitespacesAndNewlines)
                 )
                 await onComplete()
                 dismiss()
             } catch {
                 errorMsg = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// Tap-to-select unit list (available units first). Replaces typed unit IDs so a supervisor
+/// can never offer or reassign to a unit that does not exist.
+private struct UnitPickerList: View {
+    let title: String
+    let units: [UnitAvailabilityDTO]
+    @Binding var selectedUnitId: String
+    var excludingUnitId: String?
+
+    private var choices: [UnitAvailabilityDTO] {
+        units
+            .filter { $0.unitId != excludingUnitId }
+            .sorted { a, b in
+                let aFree = a.availability == .available
+                let bFree = b.availability == .available
+                if aFree != bFree { return aFree }
+                return (a.callSign ?? a.unitId).localizedCompare(b.callSign ?? b.unitId) == .orderedAscending
+            }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 12, weight: .heavy))
+                .tracking(0.6)
+                .foregroundColor(RCTheme.adaptiveTextSecondary)
+
+            if choices.isEmpty {
+                Text("No units loaded. Pull to refresh the supervisor board, then try again.")
+                    .font(.system(size: 13))
+                    .foregroundColor(RCTheme.adaptiveTextSecondary)
+            }
+
+            ForEach(choices) { unit in
+                let isSelected = unit.unitId == selectedUnitId
+                Button {
+                    selectedUnitId = unit.unitId
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(unit.callSign ?? unit.unitId)
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundColor(RCTheme.adaptiveTextPrimary)
+                            Text("\(unit.activeAssignmentCount) active")
+                                .font(.system(size: 12))
+                                .foregroundColor(RCTheme.adaptiveTextSecondary)
+                        }
+                        Spacer()
+                        RCBadge(
+                            label: unit.availability.label,
+                            tone: unit.availability == .available ? .success : .warning,
+                            small: true
+                        )
+                    }
+                    .padding(12)
+                    .frame(minHeight: RCTheme.minResponderTouchHeight)
+                    .background(isSelected ? RCTheme.adaptiveSurface2 : RCTheme.adaptiveSurface1)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(isSelected ? RCTheme.amber : RCTheme.adaptiveBorder, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
     }

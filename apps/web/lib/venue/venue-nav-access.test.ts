@@ -12,9 +12,9 @@ describe("venue nav access", () => {
     expect(canViewVenueNavItem("cameras", "VENUE_GUEST_SERVICES")).toBe(false);
   });
 
-  it("operator sees dashboard and incidents only", () => {
+  it("operator sees dashboard, incidents, and QR", () => {
     const keys = venueNavKeysForRole("VENUE_OPERATOR");
-    expect(keys).toEqual(["dashboard", "incidents"]);
+    expect(keys).toEqual(["dashboard", "incidents", "qr"]);
   });
 
   it("security role hides admin analytics and settings", () => {

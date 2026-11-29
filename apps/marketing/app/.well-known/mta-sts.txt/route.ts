@@ -11,6 +11,8 @@
  *
  * Receivers: bump _mta-sts TXT id= after any change to this file.
  */
+export const dynamic = "force-static";
+
 export function GET(): Response {
   const policy = [
     "version: STSv1",

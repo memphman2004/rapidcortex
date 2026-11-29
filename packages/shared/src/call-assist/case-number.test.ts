@@ -8,7 +8,7 @@ import {
   isCallAssistConfirmationNumber,
 } from "./case-number.js";
 
-describe("Nexiq confirmation numbers", () => {
+describe("NexCort Connect confirmation numbers", () => {
   it("uses KC prefix for KCPD and PREFIX-MMDD-XXXX shape", () => {
     expect(callAssistConfirmationPrefix("kcpd")).toBe("KC");
     const id = formatCallAssistCaseNumber({

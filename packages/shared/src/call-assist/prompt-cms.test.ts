@@ -9,7 +9,7 @@ import {
   rollbackPrompt,
 } from "./prompt-cms.js";
 
-describe("Nexiq prompt CMS", () => {
+describe("NexCort Connect prompt CMS", () => {
   it("versions upserts and can roll back", () => {
     const v1 = applyPromptUpsert(null, {
       agencyId: "a1",

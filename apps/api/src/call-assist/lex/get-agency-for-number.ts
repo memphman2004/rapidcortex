@@ -118,6 +118,7 @@ export function buildConnectStartResult(opts: {
       opts.config?.agencyDisplayName?.trim() ||
       opts.config?.agencyName?.trim() ||
       opts.agencyShortName,
+    assistantName: opts.config?.callAssistGreeting?.assistantName,
   });
   const cohortSeed = opts.contactId?.trim() || opts.identity.ani?.trim() || opts.agencyId;
   const conversationalCohort = assignConversationalCohort(cohortSeed);
@@ -141,7 +142,7 @@ export function buildConnectStartResult(opts: {
     transferFailPrompt: defaultPrompts.transferFail,
     agencyShortName: opts.agencyShortName,
     // Language menu comes next; the full greeting plays after locale selection.
-    // Keep this empty so Nexiq does not introduce itself twice before intake.
+    // Keep this empty so NexCort Connect does not introduce itself twice before intake.
     openingLine: "",
     ani: opts.identity.ani ?? "",
     aliAddress: opts.identity.aliAddress ?? "",

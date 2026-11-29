@@ -1,5 +1,10 @@
 import Foundation
 
+/// Field v2 responder / supervisor endpoints.
+///
+/// Contract source of truth: `packages/shared/src/responder/schemas.ts` and
+/// `apps/api/src/handlers/field/responderRouter.ts`. Server request bodies are `.strict()` —
+/// every body below contains exactly the schema's fields.
 extension RCAPIClient {
     private func responderQuerySuffix() -> String {
         let claims = CognitoAuthManager.shared.claims
@@ -14,43 +19,52 @@ extension RCAPIClient {
         return ""
     }
 
+    private func pathEncoded(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? value
+    }
+
     func fetchFieldBootstrap() async throws -> FieldBootstrapDTO {
         let suffix = responderQuerySuffix()
         return try await get(path: "/api/field/bootstrap\(suffix)")
     }
 
+    /// `POST /api/field/devices/register` (APNs token → SNS platform endpoint server-side).
     func registerResponderDevice(
         deviceId: String,
-        platform: String,
         pushToken: String,
         appVersion: String?,
         osVersion: String?,
-        deviceName: String?
+        biometricEnrolled: Bool
     ) async throws {
         struct RegisterBody: Encodable {
             let deviceId: String
             let platform: String
-            let pushToken: String
+            let appBundleId: String
             let appVersion: String?
             let osVersion: String?
-            let deviceName: String?
+            let pushChannel: String
+            let pushToken: String
+            let biometricEnrolled: Bool
+            let mdmManaged: Bool
         }
-        struct EmptyDeviceResp: Decodable {
-            let serverTimestamp: String?
-        }
-        let _: EmptyDeviceResp = try await post(
+        struct RegisterResp: Decodable {}
+        let _: RegisterResp = try await post(
             path: "/api/field/devices/register",
             body: RegisterBody(
                 deviceId: deviceId,
-                platform: platform,
-                pushToken: pushToken,
+                platform: "ios",
+                appBundleId: Bundle.main.bundleIdentifier ?? "us.rapidcortex.field",
                 appVersion: appVersion,
                 osVersion: osVersion,
-                deviceName: deviceName
+                pushChannel: "apns",
+                pushToken: pushToken,
+                biometricEnrolled: biometricEnrolled,
+                mdmManaged: false
             )
         )
     }
 
+    /// `POST /api/field/responder/notifications/receipt` — device-level `deviceReceivedAt`, never a human ACK.
     func sendNotificationDeliveryReceipt(
         assignmentId: String,
         deviceId: String,
@@ -58,32 +72,31 @@ extension RCAPIClient {
     ) async throws {
         struct ReceiptBody: Encodable {
             let assignmentId: String
-            let deviceId: String
             let attemptNo: Int
-            let deliveredAt: String
+            let deviceId: String
+            let channel: String
+            let clientReceivedAt: String
         }
-        struct ReceiptResp: Decodable {
-            let ok: Bool?
-        }
+        struct ReceiptResp: Decodable {}
         let iso = ISO8601DateFormatter().string(from: Date())
         let _: ReceiptResp = try await post(
             path: "/api/field/responder/notifications/receipt",
             body: ReceiptBody(
                 assignmentId: assignmentId,
+                attemptNo: max(1, attemptNo),
                 deviceId: deviceId,
-                attemptNo: attemptNo,
-                deliveredAt: iso
+                channel: "apns",
+                clientReceivedAt: iso
             )
         )
     }
 
-    func listResponderAssignments(includeCompleted: Bool = false) async throws -> [ResponderAssignmentDTO] {
-        let base = "/api/field/responder/assignments"
+    func listResponderAssignments(includeCompleted: Bool = false) async throws -> AssignmentsListResponseDTO {
         let query = includeCompleted ? "?includeCompleted=true" : ""
-        let resp: AssignmentsListResponseDTO = try await get(path: "\(base)\(query)")
-        return resp.assignments
+        return try await get(path: "/api/field/responder/assignments\(query)")
     }
 
+    /// `POST /api/field/responder/incidents/{incidentId}/assignments` (dispatcher / supervisor offer).
     func offerResponderAssignment(
         actionId: String,
         incidentId: String,
@@ -94,20 +107,18 @@ extension RCAPIClient {
     ) async throws -> AssignmentMutationResponseDTO {
         struct OfferBody: Encodable {
             let actionId: String
-            let incidentId: String
             let unitId: String
             let callSign: String?
-            let assignedUserIds: [String]
+            let assignedUserIds: [String]?
             let dispatcherNote: String?
         }
         return try await post(
-            path: "/api/field/responder/assignments",
+            path: "/api/field/responder/incidents/\(pathEncoded(incidentId))/assignments",
             body: OfferBody(
                 actionId: actionId,
-                incidentId: incidentId,
                 unitId: unitId,
                 callSign: callSign,
-                assignedUserIds: assignedUserIds,
+                assignedUserIds: assignedUserIds.isEmpty ? nil : assignedUserIds,
                 dispatcherNote: dispatcherNote
             )
         )
@@ -126,9 +137,8 @@ extension RCAPIClient {
             let deviceId: String
             let clientTimestamp: String
         }
-        let encoded = assignmentId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? assignmentId
         return try await post(
-            path: "/api/field/responder/assignments/\(encoded)/acknowledge",
+            path: "/api/field/responder/assignments/\(pathEncoded(assignmentId))/acknowledge",
             body: AckBody(
                 actionId: actionId,
                 expectedVersion: expectedVersion,
@@ -157,9 +167,8 @@ extension RCAPIClient {
             let deviceId: String
             let clientTimestamp: String
         }
-        let encoded = assignmentId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? assignmentId
         return try await post(
-            path: "/api/field/responder/assignments/\(encoded)/transition",
+            path: "/api/field/responder/assignments/\(pathEncoded(assignmentId))/transition",
             body: TransitionBody(
                 actionId: actionId,
                 expectedVersion: expectedVersion,
@@ -186,90 +195,112 @@ extension RCAPIClient {
             let replacementUnitId: String
             let replacementCallSign: String?
             let reason: String
+            let clientTimestamp: String
         }
-        let encoded = assignmentId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? assignmentId
         return try await post(
-            path: "/api/field/responder/assignments/\(encoded)/reassign",
+            path: "/api/field/responder/assignments/\(pathEncoded(assignmentId))/reassign",
             body: ReassignBody(
                 actionId: actionId,
                 expectedVersion: expectedVersion,
                 replacementUnitId: replacementUnitId,
                 replacementCallSign: replacementCallSign,
-                reason: reason
+                reason: reason,
+                clientTimestamp: ISO8601DateFormatter().string(from: Date())
             )
         )
     }
 
+    /// `PUT /api/field/responder/units/{unitId}/availability`
     func updateResponderUnitAvailability(
         unitId: String,
         actionId: String,
         availability: UnitAvailabilityState,
         expectedVersion: Int?,
-        reason: String?
+        reason: String?,
+        deviceId: String
     ) async throws -> UnitAvailabilityMutationResponseDTO {
         struct AvailabilityBody: Encodable {
             let actionId: String
+            let expectedVersion: Int
             let availability: UnitAvailabilityState
-            let expectedVersion: Int?
             let reason: String?
+            let deviceId: String
+            let clientTimestamp: String
         }
-        let encoded = unitId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? unitId
         return try await put(
-            path: "/api/field/responder/units/\(encoded)/availability",
+            path: "/api/field/responder/units/\(pathEncoded(unitId))/availability",
             body: AvailabilityBody(
                 actionId: actionId,
+                expectedVersion: expectedVersion ?? 0,
                 availability: availability,
-                expectedVersion: expectedVersion,
-                reason: reason
+                reason: reason,
+                deviceId: deviceId,
+                clientTimestamp: ISO8601DateFormatter().string(from: Date())
             )
         )
     }
 
+    /// `GET /api/field/responder/incidents` — active incidents a supervisor can offer a unit to.
+    func listOfferableIncidents() async throws -> [ResponderIncidentSummaryDTO] {
+        let resp: ResponderIncidentListResponseDTO = try await get(path: "/api/field/responder/incidents")
+        return resp.items
+    }
+
     func fetchResponderIncident(incidentId: String) async throws -> ResponderIncidentProjectionDTO {
-        let encoded = incidentId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? incidentId
         let resp: ResponderIncidentDetailResponseDTO = try await get(
-            path: "/api/field/responder/incidents/\(encoded)"
+            path: "/api/field/responder/incidents/\(pathEncoded(incidentId))"
         )
         return resp.incident
     }
 
     func listResponderIncidentMessages(incidentId: String) async throws -> [ResponderMessageDTO] {
-        let encoded = incidentId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? incidentId
         let resp: ResponderMessagesResponseDTO = try await get(
-            path: "/api/field/responder/incidents/\(encoded)/messages"
+            path: "/api/field/responder/incidents/\(pathEncoded(incidentId))/messages"
         )
-        return resp.messages
+        return resp.items
     }
 
+    /// `POST .../messages` — body is exactly `{ actionId, text, deviceId, clientTimestamp }`.
     func sendResponderIncidentMessage(
         incidentId: String,
         actionId: String,
         text: String,
-        assignmentId: String?
-    ) async throws -> ResponderMessageDTO {
+        deviceId: String
+    ) async throws -> ResponderSendMessageResponseDTO {
         struct MsgBody: Encodable {
             let actionId: String
             let text: String
-            let assignmentId: String?
+            let deviceId: String
+            let clientTimestamp: String
         }
-        let encoded = incidentId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? incidentId
-        let resp: ResponderSendMessageResponseDTO = try await post(
-            path: "/api/field/responder/incidents/\(encoded)/messages",
-            body: MsgBody(actionId: actionId, text: text, assignmentId: assignmentId)
+        return try await post(
+            path: "/api/field/responder/incidents/\(pathEncoded(incidentId))/messages",
+            body: MsgBody(
+                actionId: actionId,
+                text: text,
+                deviceId: deviceId,
+                clientTimestamp: ISO8601DateFormatter().string(from: Date())
+            )
         )
-        return resp.message
     }
 
     func fetchResponderIncidentTranscript(incidentId: String) async throws -> [ResponderTranscriptTurnDTO] {
-        let encoded = incidentId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? incidentId
         let resp: ResponderTranscriptResponseDTO = try await get(
-            path: "/api/field/responder/incidents/\(encoded)/transcript"
+            path: "/api/field/responder/incidents/\(pathEncoded(incidentId))/transcript"
         )
-        return resp.segments
+        return resp.items
     }
 
-    func fetchSupervisorSummary() async throws -> SupervisorSummaryResponseDTO {
-        return try await get(path: "/api/field/responder/supervisor/summary")
+    /// No server summary route exists: compose `GET /units` + `GET /assignments`.
+    func fetchSupervisorSummary(authorityMode: CadAuthorityMode) async throws -> SupervisorSummaryResponseDTO {
+        async let unitsResp: UnitsListResponseDTO = get(path: "/api/field/responder/units")
+        async let assignmentsResp: AssignmentsListResponseDTO = get(path: "/api/field/responder/assignments")
+        let (units, assignments) = try await (unitsResp, assignmentsResp)
+        return SupervisorSummaryResponseDTO.build(
+            authorityMode: authorityMode,
+            units: units.items,
+            assignments: assignments.items
+        )
     }
 
     func batchSyncResponderOutbox(_ request: BatchSyncRequestDTO) async throws -> BatchSyncResponseDTO {

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   assertBotTemplateHasNoAgencyCopy,
+  BOT_TEMPLATE_CANONICAL_INTENT_NAMES,
   BOT_TEMPLATE_INTENT_NAMES,
   intentsFromCanonicalSpec,
   mergeLexLocaleCopy,
@@ -24,12 +25,15 @@ function loadMergedSpec(): CanonicalBotSpec {
   return mergeLexLocaleCopy(spec, copy);
 }
 
-describe("Nexiq universal bot template", () => {
+describe("NexCort Connect universal bot template", () => {
   it("maps all 20 canonical intents and contains no agency copy", () => {
     const spec = loadMergedSpec();
     const intents = intentsFromCanonicalSpec(spec);
     expect(intents).toHaveLength(20);
-    expect(intents.map((intent) => intent.intentName).sort()).toEqual([...BOT_TEMPLATE_INTENT_NAMES].sort());
+    expect(intents.map((intent) => intent.intentName).sort()).toEqual(
+      [...BOT_TEMPLATE_CANONICAL_INTENT_NAMES].sort(),
+    );
+    expect(BOT_TEMPLATE_INTENT_NAMES).toHaveLength(40);
     expect(assertBotTemplateHasNoAgencyCopy(intents)).toEqual([]);
   });
 

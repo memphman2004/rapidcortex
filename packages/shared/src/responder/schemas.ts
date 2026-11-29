@@ -331,6 +331,8 @@ export type ResponderAssignedUnitSummary = z.infer<typeof responderAssignedUnitS
 /** Dedicated responder incident projection (server-side data minimization). */
 export const responderIncidentProjectionSchema = z.object({
   incidentId: z.string().min(1),
+  /** Short field reference (`MI-7K3-Q9X`), distinct from the incident ID and CAD number. */
+  mobileCode: z.string().min(1),
   incidentNumber: z.string().optional(),
   incidentType: z.string().min(1),
   priority: z.string().min(1),
@@ -371,6 +373,31 @@ export const responderIncidentProjectionSchema = z.object({
   updatedAt: z.string().min(1),
 });
 export type ResponderIncidentProjection = z.infer<typeof responderIncidentProjectionSchema>;
+
+/**
+ * One row of the supervisor "offer assignment" incident picker
+ * (`GET /api/field/responder/incidents`). Deliberately minimal: no caller identity,
+ * phone, live location or notes — only what is needed to choose the right incident.
+ */
+export const responderIncidentSummarySchema = z.object({
+  incidentId: z.string().min(1),
+  mobileCode: z.string().min(1),
+  incidentNumber: z.string().optional(),
+  incidentType: z.string().min(1),
+  priority: z.string().min(1),
+  status: z.string().min(1),
+  addressLine: z.string().nullable(),
+  assignedUnitCount: z.number().int().nonnegative(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+export type ResponderIncidentSummary = z.infer<typeof responderIncidentSummarySchema>;
+
+export const responderIncidentListResponseSchema = z.object({
+  items: z.array(responderIncidentSummarySchema),
+  serverTime: z.string().min(1),
+});
+export type ResponderIncidentListResponse = z.infer<typeof responderIncidentListResponseSchema>;
 
 export const fieldBootstrapResponseSchema = z.object({
   authorizedModes: z.array(fieldOperationalModeSchema),

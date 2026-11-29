@@ -6,7 +6,7 @@ import { classifyCallTriage } from "./triage.js";
 import { findSameDayReport, locationReadback, municipalAfterHoursNote } from "./location-readback.js";
 import { callerTextForSafety } from "../../../../apps/api/src/call-assist/lex/safety-gate.js";
 
-describe("caller reasons in every Nexiq language", () => {
+describe("caller reasons in every NexCort Connect language", () => {
   it.each([
     ["throw away needles", "SANITATION"],
     ["donde tiro las agujas", "SANITATION"],

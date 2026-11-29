@@ -172,7 +172,7 @@ export const PRICING_DEFAULTS = {
 
   /** Response Continuity System module add-on ($/agency/month). */
   "rcs.module": 3500,
-  /** Nexiq — non-emergency AI call management ($/agency/month). */
+  /** NexCort Connect — non-emergency AI call management ($/agency/month). */
   "call_assist.module": 4500,
   "call_assist.module.hi": 9000,
   "call_assist.cad_integration": 1500,

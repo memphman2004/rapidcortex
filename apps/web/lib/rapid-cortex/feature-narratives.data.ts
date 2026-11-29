@@ -232,7 +232,7 @@ export const FEATURE_NARRATIVES: Record<string, RapidCortexFeatureExplanations> 
       "Premium live path when evidence retention or JoinStorageSession matters — standalone SKU.",
   },
   iq_vision: {
-    shortDescription: "iQ Vision™ scene intelligence over authorized cameras.",
+    shortDescription: "NexCort Vision™ scene intelligence over authorized cameras.",
     operatorExplanation:
       "Discover cameras, request access, review AI observations and LIVE captions with human verification.",
     adminExplanation:
@@ -247,7 +247,7 @@ export const FEATURE_NARRATIVES: Record<string, RapidCortexFeatureExplanations> 
     adminExplanation:
       "Requires Nest SDM secrets, OAuth redirect, and the connect.nest add-on entitlement.",
     salesExplanation:
-      "Standalone Nest Connect — not bundled with Wyze or iQ Vision.",
+      "Standalone Nest Connect — not bundled with Wyze or NexCort Vision.",
   },
   wyze_connect: {
     shortDescription: "Wyze citizen enroll and consent-based live share.",
@@ -265,7 +265,7 @@ export const FEATURE_NARRATIVES: Record<string, RapidCortexFeatureExplanations> 
     adminExplanation:
       "Populate registries with KVS channels; enable rc_video.wall; transit has dedicated /cameras and /video-wall pages.",
     salesExplanation:
-      "Facility SOC surface — distinct from citizen Connect and iQ Vision AI.",
+      "Facility SOC surface — distinct from citizen Connect and NexCort Vision AI.",
   },
   rc_video_ptz_gateway: {
     shortDescription: "On-prem video gateway for PTZ and DVR into the cloud console.",

@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * NEXiQ Workload Savings Calculator
+ * NexCort Connect Workload Savings Calculator
  *
  * Estimates the non-emergency call workload that agencies might address with
- * NEXiQ automation. All results are illustrative estimates based on user inputs
+ * NexCort Connect automation. All results are illustrative estimates based on user inputs
  * and are not guaranteed outcomes, staff reductions, or validated operating results.
  */
 
@@ -175,14 +175,14 @@ export function NexiqCalculator() {
       {/* Header */}
       <div className="mb-8 text-center">
         <div className="mb-2 inline-block rounded-full bg-sky-900/40 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-sky-400">
-          NEXiQ — NexCort iQ
+          NexCort Connect — NexCort iQ
         </div>
         <h1 className="mb-3 text-3xl font-bold text-white">
           Non-Emergency Call Workload Estimator
         </h1>
         <p className="mx-auto max-w-xl text-sm text-slate-400">
           Estimate how much dispatcher capacity could be recovered by automating eligible
-          non-emergency calls with NEXiQ. Results are illustrative estimates based on your inputs —
+          non-emergency calls with NexCort Connect. Results are illustrative estimates based on your inputs —
           not guaranteed outcomes or validated operating data.
         </p>
       </div>
@@ -360,7 +360,7 @@ export function NexiqCalculator() {
             </h3>
             <p className="mb-4 text-sm text-slate-400">
               Share your contact information and we'll send you a summary of this estimate
-              along with information about NEXiQ evaluation options.
+              along with information about NexCort Connect evaluation options.
             </p>
             <button
               type="button"
@@ -467,7 +467,7 @@ export function NexiqCalculator() {
               We'll be in touch within one business day.
             </p>
             <p className="mt-2 text-sm text-emerald-200/80">
-              Thank you for your interest in NEXiQ. A member of our team will follow up with your
+              Thank you for your interest in NexCort Connect. A member of our team will follow up with your
               estimate summary and information about evaluation options.
             </p>
           </div>

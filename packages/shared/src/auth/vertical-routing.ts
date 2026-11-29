@@ -92,7 +92,7 @@ export function dashboardRouteFromRole(role: UserRole | string, agencyId: string
     case "agencyadmin":
       return `/${jurisdiction}/admin`;
     case "agencyit":
-      return `/${jurisdiction}/it`;
+      return `/${jurisdiction}/admin/it`;
     case "supervisor":
       return `/${jurisdiction}/supervisor`;
     case "dispatcher":

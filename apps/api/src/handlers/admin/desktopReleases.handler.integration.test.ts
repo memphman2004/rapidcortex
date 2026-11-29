@@ -7,11 +7,13 @@ const { mockGetOverview, mockIssueSignedUrl, mockAssert } = vi.hoisted(() => ({
 }));
 
 vi.mock("../../services/desktopReleaseService.js", () => ({
-  DesktopReleaseService: vi.fn().mockImplementation(() => ({
-    assertCanDownloadDesktopInstallers: mockAssert,
-    getOverview: mockGetOverview,
-    issueSignedUrl: mockIssueSignedUrl,
-  })),
+  DesktopReleaseService: vi.fn(function DesktopReleaseServiceMock() {
+    return {
+      assertCanDownloadDesktopInstallers: mockAssert,
+      getOverview: mockGetOverview,
+      issueSignedUrl: mockIssueSignedUrl,
+    };
+  }),
 }));
 
 import { handler as getOverviewHandler } from "./getDesktopReleasesOverview.js";
