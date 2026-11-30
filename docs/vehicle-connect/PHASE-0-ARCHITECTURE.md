@@ -1,722 +1,534 @@
-# NexCort iQ Vehicle Connect — Phase 0: Assessment, Architecture and Implementation Plan
+# NexCort Vehicle Connect (iQ Vision) — Phase 0: Assessment, Architecture and Implementation Plan (v3)
 
-**Status:** DRAFT for review. No code, infrastructure, secrets, or deployments have been created or changed. Account `158961537080` (nexcortiq-prod) only; nothing here touches `621957412915`.
-**Scope of this document:** Directive §29 deliverables 1–20.
+> **v3:** Phase 0 decisions accepted ([ADR-VC-007](./adr/ADR-VC-007-proposed-additional-policy-exceptions.md)); Phase 1 status, corrected costs and revised gates are in **§25**. Sections 1–24 are the design of record and are not repeated.
+
+**Status:** DRAFT v2 for review, incorporating the six approved decisions ([ADR index](./adr/README.md)). No code, infrastructure, DNS, secrets or deployments have been created or changed. Account `158961537080` only; nothing touches `621957412915`.
 **Tagline:** Connected Vehicles. Safer Communities.
+
+## Changes from v1
+| Area | v1 | v2 |
+|---|---|---|
+| Participant identity | Proposed | **Approved** `VehicleConnectParticipantUserPool` (ADR-VC-001), step-up, session epoch, WAF |
+| Portal | `apps/vehicle-connect-web` proposed | **Approved** `apps/vehicle-connect`, isolated cookies/CSP/CloudFront (ADR-VC-002) |
+| Tenancy | Exception proposed | **Approved**; key patterns aligned to your recommendation; bridge service + IAM boundaries (ADR-VC-003) |
+| Flags | Simulation default ON in non-prod | **All default OFF**; layered gate, kill switches, approval records (ADR-VC-004) |
+| Malware | GuardDuty vs ClamAV | **GuardDuty**; full isolated ingestion workflow and 12 security states (ADR-VC-005) |
+| SMS | Mock first | **Own sender/campaign/opt-out list; no fallback**; dev inbox (ADR-VC-006) |
+| Correction | Said client-declared SHA-256 is verified via S3 checksum | **Wrong for multipart** (S3 SHA-256 multipart checksums are composite). Server streams the exact object version to compute the authoritative SHA-256 |
+| Correction | Pre-scan magic-byte check | **Removed**: nothing reads object bytes before a clean scan tag; signature validation runs after `SCAN_PASSED` |
+| New | — | 17 additional policy conflicts ([ADR-VC-007](./adr/ADR-VC-007-proposed-additional-policy-exceptions.md)), go-live gates, IAM boundary design |
 
 ---
 
-## 0. How to read this document (and what I did not verify)
+## 0. What I verified and what I did not
 
-**Verified by reading source** (paths cited throughout): live video, caller media intake, pre-arrival SMS, Rapid Vision consent/authz, Live Assist manufacturer-adapter pattern, Nest citizen enrollment, Cognito pool definition, ALS/AVL location code, entitlements, audit schema, responder authz, feature-flag mechanics, SAM stack layout.
+**Verified by reading source:** live video, caller media intake, pre-arrival SMS and opt-out, Rapid Vision consent/authz, Live Assist adapter pattern, Nest citizen enrollment, Cognito pool definition, ALS/AVL, entitlements, audit schema and repository, responder authz, feature-flag mechanics, SAM stack layout, Next.js version, web ECS template, stage naming.
 
 **Not verified / not done**
-- I did not run the build, tests, or any AWS CLI command. Nothing was deployed.
-- Repo-wide search is slow on this external volume, so greps were limited to `apps/api/src`, `packages`, `infra/nested`, `apps/web/app`, `apps/web/lib`. A full-repo search for "vehicle connect" (excluding JSON/zip) found **no existing implementation**.
-- I did **not** read: the add-on/monetization catalog internals (`apps/web/lib/addons.ts`, `monetizationAddOnRepository`), the WebSocket realtime stack, `stack-app-sam-features.yaml`, or the agency `config` storage shape. These are Phase 0 follow-ups (§19, items P0-F1…F3).
-- **Tesla capability claims are not verified.** Everything about Tesla (Fleet API, Fleet Telemetry, virtual keys, public-key hosting, pricing, emergency-use restrictions) reflects the directive and my general knowledge of Tesla's published developer docs. Each item must be re-verified against current Tesla documentation and the founder's written authorization before anything is built against it. Nothing in Phases 1 depends on it.
-- **AWS prices in §17 are order-of-magnitude estimates** from memory of public pricing, not pulled from the pricing API. Re-run in the AWS Pricing Calculator before committing to a budget.
+- No build, tests, or AWS CLI/API calls were run. Nothing was deployed.
+- Greps were limited to `apps/api/src`, `packages`, `infra/nested`, `apps/web/app`, `apps/web/lib` (slow volume). A full-repo search found no existing Vehicle Connect code.
+- Not read yet: add-on/monetization entitlement code, WebSocket realtime stack, `stack-app-sam-features.yaml`, agency `config` shape (follow-ups P0-F1…F3).
+- **Tesla claims are unverified** (Fleet API, telemetry, virtual keys, public-key hosting, pricing, emergency-use terms). Re-verify against Tesla's current docs and the founder's written authorization before any Phase 2 work.
+- **GuardDuty and Cognito feature/limit/price statements come from my general knowledge, not current AWS docs or this account's state.** The pre-deployment verification list is in [ADR-VC-005](./adr/ADR-VC-005-malware-scanning-guardduty.md) and §17.3.
+- **Prices in §17 are estimates**, not pulled from the pricing API.
 
 ---
 
 ## 1. Current-state repository assessment
 
-NexCort iQ already contains most of the building blocks Vehicle Connect needs. The **missing** pieces are: a public (non-agency) identity pool, a versioned consent ledger, multipart/large-file upload, malware scanning, a participant-side geospatial index, and a participant-facing PWA.
-
 | Area | Finding | Evidence |
 |---|---|---|
-| Existing "Vehicle Connect" code | None | repo search |
-| Naming collisions | `apps/api/src/connect/*` = ONVIF/RTSP camera-source access (not this product). `packages/shared/src/emergency-connect`. Marketing site already serves `/connect/nest` (citizen Nest enrollment). **All new code must use `vehicle-connect` naming** and must not be placed under `/connect`. | `apps/api/src/connect/connect-types.ts`, `nest-oauth.ts` |
-| Closest precedent #1 — manufacturer adapters | **Live Assist** (`BodyCameraProvider`) is already manufacturer-agnostic with capability manifests, `PENDING_VENDOR_AUTHORIZATION` providers, a never-throw `BodyCameraResult<T>` unsupported wrapper, and a `SyntheticBodyCameraProvider`. Vehicle Connect adapters should copy this pattern exactly. | `apps/api/src/live-assist/providers/*`, `packages/shared/src/live-assist/types.ts` |
-| Closest precedent #2 — public participant + proximity + consent | **Nest citizen enrollment**: homeowner OAuth tokens + lat/lng in `rapid-cortex-nest-citizen-accounts`, incident-scoped HMAC consent tokens, proximity via GSI + bounding box + haversine, never Scan. Weakness: accounts are agency-linked and the table stores precise lat/lng long-term. | `integrations/cameras/nest-tables.ts`, `nest-camera-service.ts` |
-| Public caller media upload | Token-hash-keyed record, versioned consent field, presigned PUT, SMS link, TTL, retention fields, legal hold. **Single PUT only; `byteSize` capped at 200 MB; no multipart; no malware scan.** | `packages/shared/src/media/incident-media.ts`, `handlers/media/*`, `repositories/incidentMediaRepository.ts` |
-| Live video | KVS WebRTC + signaling channel; caller = MASTER, dispatcher = VIEWER; heartbeat; expiry; optional KVS storage/export. `LiveVideoSession` is tied to `callerPhone`/`callerTokenHash` so it should be **referenced, not overloaded**. | `packages/shared/src/media/live-session*.ts`, `services/kinesisWebRtcService.ts`, `apps/web/components/live-video/*` |
-| Rapid Vision | Vision consent (public token approve/decline → `activateSession`), session store (`INCIDENT#/SESSION#`), viewer-token route, audit types `VISION_CONSENT_*`, `VISION_ACCESS_REVOKED`. Consent here is per-session only: no versioned ledger. | `handlers/rapid-vision/consent.ts`, `rapid-vision/store.ts`, `packages/security/src/audit-schema.ts` |
-| Vision RBAC | `canViewVision` / `canRequestVisionAccess` / `canVerifyVisionObservation` / `canAdminVision`. Request roles include dispatcher, supervisor, agencyadmin, agencyit and vertical roles. | `packages/shared/src/rapid-vision/authz.ts` |
-| Auth / identity | Single Cognito pool `AllowAdminCreateUserOnly: true`, MFA ON (non-test), advanced security ENFORCED, Retain policies, shared as the CAD trust source. **It cannot host public self-signup** without changing policies that RULE 7 forbids changing without authorization. | `infra/nested/stack-app-sam.yaml` ~L1599 |
-| SMS | `sendIncidentMediaLinkSms` factory (AWS End User Messaging, mock/simulator support, per-agency sender or shared pool). Opt-out check `isPhoneOptedOut` is **fail-open** by design for emergency guidance. `+13198358230` and the 10DLC campaign belong to Pre-Arrival iQ (RULES 5–6). | `services/sms/*`, `lib/smsFactoryEnv.ts`, `pre-arrival/optout.ts`, `pre-arrival/sms.ts` |
-| Location | ALS tracker (`BatchUpdateDevicePosition`) is for **agency responder units** (`AGENCY#.../userId`). Not suitable for civilians. AVL device-state table is similarly agency units. | `apps/api/src/location/tracker.ts` |
-| Entitlements | `NexCortiQProduct` = CORE/CAD/RMS/RESPONDER only, stored on the agency record, never on the JWT. Vision add-ons appear to be gated by flags and the add-on catalog (not read). | `packages/shared/src/entitlements/products.ts` |
-| Responder | Responder principal verification, assignment service, membership/session/device revocation, projection. Reusable for responder grant checks. | `apps/api/src/field/responder/*`, `apps/web/app/responder/*` |
-| Incident model | CAD fields available for eligibility: `cadPriority`, `cadNatureCode`, `cadMappedIncidentTypeId`, `category` (includes `domestic_disturbance`), `cadCoordinates`, `callerLocationLat/Lng`, `cadLocationConfidence`, `cadJurisdiction`, `cadUnits`. Nature-code normalization exists. | `packages/shared/src/types.ts`, `cad-nature-mapping.ts` |
-| Audit | `AuditRepository` + `AUDIT_EVENT_TYPES`; agency-scoped; no `vehicle_connect.*` types yet. | `packages/security/src/audit-schema.ts` |
-| Retention / legal hold | Policy service is a stub with a TODO for purge; incident media rows carry `retentionExpiresAt`, `legalHold`, retention GSI keys. | `packages/security/src/retention-policy-service.ts`, `incident-media.ts` |
-| Feature flags | API `featureEnabled(name, defaultWhenUnset = true)`; web `runtime-flags.ts` `NEXT_PUBLIC_ENABLE_*`. **Repo policy is default-ON.** | `apps/api/src/lib/env.ts`, `apps/web/lib/runtime-flags.ts` |
-| Web | Next.js app with a large edge `middleware.ts` (jurisdiction routing, role dashboards, `RESERVED_PUBLIC_ROUTE_FIRST_SEGMENTS`). Public token routes exist (`/media/upload/[token]`, `/media/live/[token]`, `/pa/[token]`, `/c/[cardId]`). Service worker registration exists; **no web-push implementation found**. | `apps/web/middleware.ts`, `apps/web/app/*`, `components/pwa/` |
-| Infra pattern for optional modules | **Loadout**: separate `stack-data-layer-loadout.yaml` + `stack-app-sam-loadout.yaml`, parent `IncludeLoadoutAppNestedStack` default `"false"`. Live Assist: own tables and own IAM role in own stack. | `infra/nested/template.yaml` ~L948, L1143, L4121 |
-| Template size | `infra/nested/template.yaml` is already ~245 KB, over the 200 KB proxy limit in `.cursorrules`. Pre-existing; adding one nested-stack reference is small, but run the size check before and after. | `ls -la infra/nested` |
-| Malware scanning | **None found** in `apps/api/src`, `infra/nested`, `packages`. | grep |
+| Existing Vehicle Connect code | None | repo search |
+| Naming collisions | `apps/api/src/connect/*` is ONVIF/RTSP source access; `emergency-connect` shared module; marketing `/connect/nest`. New code uses `vehicle-connect` naming everywhere | `apps/api/src/connect/connect-types.ts`, `nest-oauth.ts` |
+| Adapter precedent | Live Assist `BodyCameraProvider`: capability manifests, `PENDING_VENDOR_AUTHORIZATION`, never-throw `BodyCameraResult<T>`, synthetic provider | `apps/api/src/live-assist/providers/*` |
+| Public participant precedent | Nest citizen enrollment: HMAC incident consent tokens, bounding-box + haversine, never Scan; but long-lived lat/lng in agency-linked rows | `integrations/cameras/nest-*.ts` |
+| Caller media | Token-hash records, versioned consent field, presigned PUT, TTL, retention/legal-hold fields. **Single PUT, 200 MB cap, no multipart, no malware scan** | `packages/shared/src/media/incident-media.ts` |
+| Malware scanning | **None** in `apps/api/src`, `infra/nested`, `packages`; no GuardDuty resources in templates | grep |
+| Live video | KVS WebRTC, caller master / dispatcher viewer, heartbeat, expiry; `LiveVideoSession` tied to `callerPhone` — reference, don't overload | `packages/shared/src/media/live-session.ts` |
+| Rapid Vision | Per-session token consent, no versioned ledger; audit types `VISION_CONSENT_*`, `VISION_ACCESS_REVOKED` | `handlers/rapid-vision/consent.ts` |
+| Vision RBAC | `canViewVision`, `canRequestVisionAccess`, … standalone helpers | `packages/shared/src/rapid-vision/authz.ts` |
+| Identity | Single pool: admin-create-only, MFA ON, advanced security ENFORCED, Retain, CAD trust source | `stack-app-sam.yaml` ~L1599 |
+| SMS | Factory falls back to shared pool; opt-out check uses shared `Default` list and is **fail-open**; `+13198358230` belongs to Pre-Arrival | `lib/smsFactoryEnv.ts`, `pre-arrival/optout.ts` |
+| Location | ALS tracker is for agency responder units | `location/tracker.ts` |
+| Audit | `AuditRepository` is agency-scoped (`agencyId-createdAt-index`) | `repositories/auditRepository.ts` |
+| Retention | `RetentionPolicyService` is a stub (purge TODO) | `packages/security/src/retention-policy-service.ts` |
+| Session revocation precedent | `sessionEpoch` compare in responder authz | `field/responder/authz.ts` |
+| Entitlements | 4-product union on agency record; Vision add-on mechanism unread | `packages/shared/src/entitlements/products.ts` |
+| Web | **Next.js 16.3.6 / React 19.2.4**; `AGENTS.md` mandates reading bundled docs; large role-aware `middleware.ts`; workspaces `apps/*`,`packages/*` | `apps/web/package.json`, root `package.json` |
+| Hosting patterns | `infra/web-ecs-fargate.yaml` (VPC, ECS cluster/service, ALB, TG), `web-ssr-infra-template.yaml` (CloudFront), `web-hosting-template.yaml` | `infra/` |
+| Optional-module pattern | Loadout and Live Assist: own data + app stacks, own role, parent `Include…NestedStack` default `"false"` | `infra/nested/template.yaml` |
+| Stage semantics | `DeploymentStage ∈ [dev, staging, prod, pilot]`; **`dev` = live production** | `.cursorrules`, `template.yaml` |
+| Template size | Root `infra/nested/template.yaml` ~245 KB (already over 200 KB proxy) | `ls -la` |
 
 ---
 
 ## 2. Reusable service inventory
 
-| Directive item | Reuse? | What / where | Gap to close |
+| Directive item | Reuse | Where | Gap |
 |---|---|---|---|
-| Authentication / Cognito | **No (new pool)** | Reuse Cognito *code patterns*, pre-auth/post-confirm Lambda style | New **Participant User Pool** (§7) |
-| API Gateway / Lambda | Yes | Agency side: router inside `VisionHttpFunction`. Participant side: new public function in new nested stack with its own authorizer | Second JWT authorizer |
-| DynamoDB access patterns | Yes | `ddb` from `baseRepository`, token-hash lookup, TTL, retention keys | New tables (§8) |
-| SMS | Yes | `sendIncidentMediaLinkSms` factory, mock/simulator | New `messageType`, **fail-closed** opt-out check, dedicated sender/campaign |
-| Caller media intake | Partly | Token hash model, presigned PUT, consent fields | Multipart, >200 MB, malware scan, hashes, quarantine |
-| Live streaming | Yes (Phase 3) | `kinesisWebRtcService`, KVS bundle, heartbeat | `VehicleMediaSession` that *references* KVS channel |
-| iQ Vision UI | Yes | `VisionCommandCenter`, `RapidVisionPanel`, `VisionStreamPlayer` | New "Vehicle Connect" tab |
-| Responder dashboard | Yes | `field/responder/authz`, assignment service, `responder-incident-dashboard.tsx` | `ResponderMediaGrant` |
-| CAD integration | Read only | Incident fields via `incidentRepository` | **No CAD write-back** (stays fail-closed) |
-| Incident management | Yes | `incidentRepository`, `TenantAccessGuard.assertIncidentAccess` | none |
-| Location | **Partly** | Amazon Location client/geocoding, `geofence.ts` for jurisdiction checks | Participant-side cell index (not the ALS tracker) |
-| Notification | Yes | SMS factory; email via SES; field push patterns | Browser/PWA push (VAPID) is new |
-| Consent | **No** | Pattern only (`incidentMediaConsentSchema`, Vision consent tokens) | Versioned, append-only ledger |
-| Audit | Yes | `AuditRepository` + new `vehicle_connect.*` event types | Participant-partition audit |
-| Tenant isolation | Yes (agency side) | `TenantAccessGuard`, `agencyId` keys | Participant domain is not a tenant — see §7.4 |
-| Entitlements | Yes | Agency record + add-on catalog (to confirm) | `VEHICLE_CONNECT` Vision entitlement + `config.vehicleConnect` |
-| Feature flags | Yes, **with an exception** | `featureEnabled`, `runtime-flags.ts` | Default-OFF variant (§12) |
+| Cognito | Patterns only | pre-auth/post-confirm style | New participant pool |
+| API Gateway / Lambda | Yes (new functions) | agency JWT authorizer reused for agency routes | Second authorizer for participants; new route (C2) |
+| DynamoDB patterns | Yes | `ddb` in `baseRepository`, token-hash lookup, TTL, retention keys | New tables |
+| SMS | Abstraction only | `smsProviderFactory` provider layer | Dedicated wrapper, opt-out list, no fallback |
+| Caller media intake | Concepts | token hash, consent version fields | Multipart, GuardDuty pipeline, hashing |
+| Live streaming | Yes (Phase 3) | `kinesisWebRtcService`, KVS bundle | `VehicleMediaSession` |
+| iQ Vision / Responder UI | Yes | `components/rapid-vision/*`, `responder-incident-dashboard.tsx` | New tab/cards |
+| CAD / incidents | Read only | `incidentRepository` | No CAD write-back |
+| Location | Partly | Amazon Location client/geofence for jurisdiction | Participant cell index |
+| Audit | Agency events yes | `AuditRepository` | Platform audit table (C4) |
+| Tenant isolation | Agency domain yes | `TenantAccessGuard` | Participant exception (ADR-VC-003) |
+| Entitlements / flags | Mechanics yes | `readAgencyEntitlements`, `env.ts` | Default-off variant, layered gate |
 
 ---
 
 ## 3. Proposed architecture
 
 ### 3.1 Principles
-1. **Two trust domains, one narrow bridge.** Participant domain (platform-scoped, civilian-owned) and Agency domain (tenant-scoped, incident/evidence). They connect only through `VehicleAssistanceRequest` / `AssistanceRequestRecipient` records that carry opaque tokens and **no participant PII**.
-2. **Agency never queries the participant network.** Only a matching Lambda reads the location index. Dispatchers see counts and per-recipient anonymous status; identity/location detail appears only after the participant accepts and only to the minimum needed.
-3. **Capabilities are data, not code branches.** A registry + a mandatory enforcement wrapper decide what an adapter may do.
-4. **Simulation is a separate partition**, never mixed with real participants.
-5. **Everything is dark by default** (flags default OFF, nested stack `Include…=false`, staging only).
+1. Two data domains, one mediating **Bridge** service.
+2. Agencies never query the participant network; they see counts and anonymous recipient states.
+3. Capabilities are data; enforcement wrapper is mandatory.
+4. Simulation is isolated (`SIM#` key prefix, hard stage guard).
+5. Dark by default: flags OFF, `IncludeVehicleConnectNestedStack="false"`, staging only, no DNS.
+6. Nothing reads untrusted object bytes before a clean scan tag.
 
 ### 3.2 System diagram
-
 ```mermaid
 flowchart TB
-  subgraph Public["Participant domain (connect.nexcortiq.us)"]
-    PWA["Vehicle Connect PWA\n(Next.js, no agency code)"]
-    PPool["Participant Cognito Pool\n(new, separate)"]
-    PAPI["VehicleConnectPublicHttpFunction\n/api/vehicle-connect/public/*"]
-    PTAB[("vc-participants\nvc-vehicle-cells")]
+  subgraph Portal["apps/vehicle-connect  (own CloudFront + WAF + ECS service)"]
+    PWA["Portal / PWA (BFF, __Host- cookies)"]
   end
-
-  subgraph Bridge["Bridge (no PII)"]
-    MATCH["Matching Lambda\n(only reader of cells)"]
-    REQ[("vc-requests\nrequest + recipient tokens")]
-    SQS["SQS: notify / scan / expire"]
+  subgraph Ident["Participant identity"]
+    POOL["VehicleConnectParticipantUserPool"]
   end
-
-  subgraph Agency["Agency domain (existing stack, agency JWT)"]
-    VIS["VisionHttpFunction router\n/api/vision/vehicle-connect/*"]
-    DASH["iQ Vision → Vehicle Connect tab"]
-    RESP["Responder Dashboard"]
-    MEDIA[("S3 evidence bucket\nvc-media table")]
+  subgraph PlatformDomain["Platform domain (no agencyId)"]
+    PAPI["Participant API Lambda\n/api/vehicle-connect/public/*"]
+    PT[("vc-participants\nvc-vehicle-cells\nvc-registry\nvc-participant-audit")]
+    NOTIF["Notifier"]
+  end
+  subgraph Bridge["Mediator"]
+    BR["Vehicle Connect Bridge\n(resolve token, respond, match,\nupload init/complete)"]
+  end
+  subgraph AgencyDomain["Agency domain (agencyId in PK)"]
+    AAPI["VehicleConnectAgencyHttpFunction\n/api/vision/vehicle-connect/*"]
+    AT[("vc-agency")]
     AUD[("AuditRepository")]
   end
-
-  PWA --> PPool
-  PWA --> PAPI --> PTAB
-  DASH --> VIS --> MATCH --> PTAB
-  VIS --> REQ
-  MATCH --> REQ --> SQS --> SMS["End User Messaging"] --> PWA
-  PAPI --> REQ
-  PWA -- "presigned multipart" --> MEDIA
-  MEDIA -- "scan: CLEAN" --> VIS
-  VIS -- "ResponderMediaGrant (short-lived)" --> RESP
-  VIS --> AUD
-  PAPI --> AUD
-
-  subgraph Adapters["Manufacturer integration framework"]
-    REG["Capability Registry"]
-    ENF["Enforcement wrapper\n(flag + capability + consent)"]
-    A1["ManualVehicleAdapter"]
-    A2["MockVehicleAdapter"]
-    A3["TeslaVehicleAdapter\n(disabled)"]
+  subgraph Media["Isolated media ingestion"]
+    ING[("INGEST bucket")]
+    GD["GuardDuty Malware Protection"]
+    EB["EventBridge → SQS"]
+    SRH["ScanResultHandler"]
+    VAL["MediaValidator"]
+    QUA[("QUARANTINE bucket")]
+    EVI[("EVIDENCE bucket")]
   end
-  PAPI --> ENF --> REG
-  ENF --> A1 & A2 & A3
+  DASH["iQ Vision → Vehicle Connect tab"]
+  RESP["Responder Dashboard"]
+  SMS["VC SMS sender / simulator"]
+
+  PWA --> POOL
+  PWA --> PAPI --> PT
+  PAPI --> BR
+  DASH --> AAPI --> AT
+  AAPI --> BR
+  BR --> AT
+  BR --> PT
+  BR --> NOTIF --> SMS --> PWA
+  PWA -- "presigned multipart" --> ING
+  ING --> GD --> EB --> SRH
+  SRH -- THREAT --> QUA
+  SRH -- CLEAN --> VAL --> EVI
+  AAPI -- "presign GET if AVAILABLE" --> EVI
+  AAPI -- grant --> RESP
+  AAPI --> AUD
+  BR --> AUD
 ```
 
-### 3.3 Where code lives
-
+### 3.3 Code locations
 | Concern | Location |
 |---|---|
-| Shared types, Zod schemas, state machines, authz, capability registry types, token helpers | `packages/shared/src/vehicle-connect/` (exported from `rapid-cortex-shared`) |
-| Adapters | `apps/api/src/vehicle-connect/adapters/` (mirrors `live-assist/providers/`) |
-| Agency-side handlers | `apps/api/src/handlers/vehicle-connect/` routed from `VisionHttpFunction` (complies with the "no new Vision Lambda/route" rule) |
-| Participant-side handlers | `apps/api/src/handlers/vehicle-connect/public/` → `VehicleConnectPublicHttpFunction` |
-| Data stack | `infra/nested/stack-data-layer-vehicle-connect.yaml` |
-| App stack | `infra/nested/stack-app-sam-vehicle-connect.yaml` (own role, own authorizer; `IncludeVehicleConnectNestedStack` default `"false"`) |
-| Portal | **Recommended:** new `apps/vehicle-connect-web` Next.js app (§11) |
-| Dispatcher UI | `apps/web/components/rapid-vision/vehicle-connect/*` |
-| Responder UI | `apps/web/components/responder/vehicle-connect/*` |
-| Docs | `docs/vehicle-connect/*` |
-
-**Why a separate public participant function/authorizer even though Vision routes normally live in `VisionHttpFunction`:** participant tokens must *never* be accepted by agency routes. A different issuer and authorizer makes that structural, not a code check. This follows the existing public-handler precedent (`/api/public/vision/consent/*`, `publicIncidentMediaHttp`).
+| Shared types, Zod, state machines, gate resolver, authz, token helpers | `packages/shared/src/vehicle-connect/` |
+| Permissions and role matrix entries | `packages/security` (C6) |
+| Adapters, bridge, notifier, scan adapters | `apps/api/src/vehicle-connect/` |
+| Handlers | `apps/api/src/handlers/vehicle-connect/{public,agency,bridge,media,admin,system}/` |
+| Participant portal | `apps/vehicle-connect` |
+| Dispatcher / responder UI | `apps/web/components/rapid-vision/vehicle-connect/`, `components/responder/vehicle-connect/` |
+| Stacks | `infra/nested/stack-data-layer-vehicle-connect.yaml`, `stack-app-sam-vehicle-connect.yaml`, plus hosting template for the portal |
+| Scripts | `scripts/deploy-vehicle-connect.sh`, `scripts/check-vehicle-connect-flags.sh` |
+| Docs | `docs/vehicle-connect/` |
 
 ---
 
 ## 4. Manufacturer adapter specification
 
-### 4.1 Contract
-Modeled on `BodyCameraProvider`. Differences from the directive's sketch: every method receives an `AdapterContext` (so enforcement has participant/vehicle/consent facts), and every method returns `VehicleResult<T>` so "unsupported" is data, not an exception.
+Modeled on `BodyCameraProvider`. Every method takes an `AdapterContext`; every method returns `VehicleResult<T>` (unsupported is data, not an exception). Adapters are only reachable through `createEnforcedAdapter(...)`.
 
 ```typescript
-export type ManufacturerId =
-  | "tesla" | "rivian" | "ford" | "gm" | "bmw" | "mercedes" | "stellantis"
-  | "toyota" | "hyundai" | "kia" | "volkswagen" | "third_party_dashcam"
-  | "manual" | "mock";
-
 export interface AdapterContext {
-  manufacturer: ManufacturerId;
-  participantId: string;
-  connectionId: string | null;
-  vehicleId: string | null;
-  environment: "production" | "simulation";
-  requestId: string | null;       // incident-scoped operations only
-  recipientId: string | null;
-  now: () => Date;
+  manufacturer: ManufacturerId; participantId: string; connectionId: string | null;
+  vehicleId: string | null; environment: "production" | "simulation";
+  agencyId: string | null; requestId: string | null; recipientId: string | null; now: () => Date;
 }
-
 export type VehicleUnsupportedCode =
-  | "CAPABILITY_NOT_SUPPORTED"
-  | "CAPABILITY_NOT_AVAILABLE"      // registry state is not "available"
-  | "MANUFACTURER_APPROVAL_REQUIRED"
-  | "FEATURE_DISABLED"
-  | "CONSENT_REQUIRED"
-  | "AUTHORIZATION_REQUIRED"
-  | "VEHICLE_OFFLINE"
-  | "PROVIDER_ERROR";
-
+  | "CAPABILITY_NOT_SUPPORTED" | "CAPABILITY_NOT_AVAILABLE" | "MANUFACTURER_APPROVAL_REQUIRED"
+  | "FEATURE_DISABLED" | "KILL_SWITCH_ACTIVE" | "CONSENT_REQUIRED" | "AUTHORIZATION_REQUIRED"
+  | "VEHICLE_OFFLINE" | "PROVIDER_ERROR";
 export type VehicleResult<T> =
   | ({ supported: true } & T)
-  | { supported: false; code: VehicleUnsupportedCode; manufacturer: ManufacturerId;
-      capability: string; message: string };
-
-export interface VehicleManufacturerAdapter {
-  readonly manufacturer: ManufacturerId;
-  getCapabilities(ctx): Promise<VehicleResult<{ capabilities: ManufacturerCapabilities }>>;
-  initiateAuthorization(ctx): Promise<VehicleResult<{ session: AuthorizationSession }>>;
-  handleAuthorizationCallback(ctx, cb: AuthorizationCallback): Promise<VehicleResult<{ connection: ManufacturerConnection }>>;
-  refreshAuthorization(ctx): Promise<VehicleResult<{}>>;
-  revokeAuthorization(ctx): Promise<VehicleResult<{}>>;
-  listVehicles(ctx): Promise<VehicleResult<{ vehicles: ConnectedVehicle[] }>>;
-  getVehicleStatus(ctx): Promise<VehicleResult<{ status: VehicleStatus }>>;
-  getVehicleLocation(ctx): Promise<VehicleResult<{ location: AuthorizedVehicleLocation }>>;
-  subscribeToTelemetry(ctx): Promise<VehicleResult<{ subscription: TelemetrySubscription }>>;
-  getAvailableCameras(ctx): Promise<VehicleResult<{ cameras: VehicleCamera[] }>>;
-  listAvailableRecordings(ctx, req: RecordingRequest): Promise<VehicleResult<{ recordings: VehicleRecording[] }>>;
-  requestRecordedFootage(ctx, req: MediaAccessRequest): Promise<VehicleResult<{ session: MediaSession }>>;
-  requestLiveStream(ctx, req: MediaAccessRequest): Promise<VehicleResult<{ session: MediaSession }>>;
-  terminateMediaSession(ctx, sessionId: string): Promise<VehicleResult<{}>>;
-}
+  | { supported: false; code: VehicleUnsupportedCode; manufacturer: ManufacturerId; capability: string; message: string };
+// Methods: getCapabilities, initiateAuthorization, handleAuthorizationCallback, refreshAuthorization,
+// revokeAuthorization, listVehicles, getVehicleStatus, getVehicleLocation, subscribeToTelemetry,
+// getAvailableCameras, listAvailableRecordings, requestRecordedFootage, requestLiveStream,
+// terminateMediaSession  — all (ctx, …) => Promise<VehicleResult<…>>
 ```
 
-### 4.2 Mandatory enforcement wrapper
-Adapters are **never called directly**. `createEnforcedAdapter(adapter, deps)` wraps every method and, before delegating, checks in order:
+**Enforcement order (all must pass):** `resolveVehicleConnectGate` (flags hierarchy + env + runtime + agency + kill switches) → registry capability state → **active manufacturer approval record** (emergency operations) → agency entitlement/region → consent (incident-scoped for media) → participant/vehicle ownership. Failure returns `supported:false` and audits.
 
-1. Global kill switch and module flag (`VEHICLE_CONNECT_ENABLED`) and the per-manufacturer flag.
-2. Registry capability state for `(manufacturer, capability)`. Only `available` passes in production; `testing`/`development` pass only when `environment === "simulation"` or the agency is on an explicit pilot allow-list, and results are labeled.
-3. Agency entitlement + region availability.
-4. For emergency operations (`getVehicleLocation` used for matching, telemetry, media): `emergencyUseApproved` for that manufacturer.
-5. Consent: an unexpired, unrevoked `VehicleConsentRecord` of the matching type, incident-scoped for media.
-6. Participant/vehicle ownership (`vehicle.participantId === ctx.participantId`).
+**Phase 1 adapters:** `ManualVehicleAdapter` (participant-reported location labeled `independently_reported`; manual upload only), `MockVehicleAdapter` (simulation only; every payload `isSimulated:true`), `TeslaVehicleAdapter` (scaffold; no network code in Phase 1; returns approval/feature-disabled results). CI test: zero outbound HTTP from Tesla adapter when flags off; no undocumented Tesla endpoints in the repo.
 
-Any failed check returns `{ supported: false, code, … }` and writes an audit event. A new adapter author cannot skip these checks.
-
-### 4.3 Adapters shipped in Phase 1
-
-| Adapter | Behavior |
-|---|---|
-| `ManualVehicleAdapter` | Capabilities: account link ✗, vehicle discovery ✗, location = **participant-reported only** (`independently_reported`), recorded video = manual upload ✓, live ✗, telemetry ✗. Never claims a manufacturer-verified location. |
-| `MockVehicleAdapter` | Deterministic synthetic fleet (Tesla/Rivian/Ford/Chevrolet/other labels), configurable faults (offline, stale, moving, outage, stream drop). Output always `source: "simulated"`; every payload carries `isSimulated: true`. Registered only when `VEHICLE_CONNECT_SIMULATION_ENABLED` and `environment === "simulation"`. |
-| `TeslaVehicleAdapter` | **Compile-time scaffold only.** Every method returns `MANUFACTURER_APPROVAL_REQUIRED` / `FEATURE_DISABLED` unless all Tesla flags are on **and** registry says `available`. No network calls are implemented in Phase 1. No camera methods beyond `CAPABILITY_NOT_SUPPORTED`. |
-
-### 4.4 Tesla guardrails (encoded, not just documented)
-- Tesla flags (`TESLA_INTEGRATION_ENABLED`, `TESLA_EMERGENCY_USE_APPROVED`, …) default `false`; secrets referenced by Secrets Manager ARN only (`rapid-cortex/vehicle-connect/tesla`), never env values.
-- A CI test asserts the Tesla adapter makes zero outbound HTTP calls when flags are off, and that no file in the repo references undocumented Tesla camera endpoints.
-- `getVehicleLocation` for **matching** additionally requires `TESLA_EMERGENCY_USE_APPROVED=true`; a *non-emergency* account-linking flow can be exercised earlier only with explicit approval.
-- Production flag changes are blocked by `deploy.sh` checks (same pattern as CAD write-back) — to be added in Phase 1 backlog.
-
-### 4.5 Tesla integration prerequisites (documentation deliverable, to verify with Tesla)
-OAuth client registration and redirect URI (`TESLA_REDIRECT_URI` on `connect.nexcortiq.us`); partner domain registration and a public key served from the portal domain under a `/.well-known/` path as Tesla specifies; per-region Fleet API base URL; virtual-key pairing UX where vehicles require it; Fleet Telemetry server (mTLS, long-lived connections → ECS Fargate + NLB, Phase 2 only). Details go in `docs/vehicle-connect/TESLA-INTEGRATION-PREREQUISITES.md` during Phase 1; **all values marked "verify against current Tesla docs."**
-
----
+Tesla prerequisites (OAuth, redirect URI on the portal domain, partner domain registration, public-key hosting path, region base URL, virtual-key pairing, telemetry server on Fargate/NLB in Phase 2) go in `TESLA-INTEGRATION-PREREQUISITES.md`, **all marked "verify against current Tesla docs"**. Tesla secrets only in Secrets Manager under `rapid-cortex/vehicle-connect/tesla`.
 
 ## 5. Manufacturer capability registry
+States: `unsupported | pending_investigation | pending_manufacturer_approval | development | testing | available | temporarily_unavailable | disabled`. Capabilities: accountLinking, vehicleDiscovery, gpsLocation, parkedStatus, fleetTelemetry, liveExteriorVideo, recordedVideoRetrieval, multipleCameraAngles, nativeVehicleNotifications, manufacturerAppNotifications; plus emergency-use authorization (separate **approval record**, ADR-VC-004), geography, hardware compatibility, approval date, documentation reference.
 
-### 5.1 Model
-`ManufacturerCapabilityRegistry` item per manufacturer (platform scope, RC admin managed) with per-agency overrides (can only *narrow*).
-
-States: `unsupported | pending_investigation | pending_manufacturer_approval | development | testing | available | temporarily_unavailable | disabled`.
-
-Capabilities tracked (each with state + `updatedAt`, `updatedBy`, `docRef`): `accountLinking`, `vehicleDiscovery`, `gpsLocation`, `parkedStatus`, `fleetTelemetry`, `liveExteriorVideo`, `recordedVideoRetrieval`, `multipleCameraAngles`, `nativeVehicleNotifications`, `manufacturerAppNotifications`. Plus: `emergencyUseAuthorization` (state + `approvalDate` + `agreementRef`), `geographicAvailability`, `hardwareCompatibility`, `integrationApprovalDate`, `documentationRef`.
-
-### 5.2 Rendering rule (enforced in one function)
-`isCapabilityFunctional(state, environment)` → `true` only for `available`. In `simulation`, `development`/`testing` render as functional **with a visible "SIMULATED/TEST" badge**. Every other state renders an explanation, never an enabled control. UI components must call this function; a lint-style test fails if a component reads capability state directly.
-
-### 5.3 Initial Phase 1 values
-
-| Capability | Tesla | Manual | Mock |
-|---|---|---|---|
-| accountLinking | pending_manufacturer_approval | unsupported | simulation: testing |
-| vehicleDiscovery | pending_manufacturer_approval | unsupported | testing |
-| gpsLocation | pending_manufacturer_approval (emergency-use) | available (participant-reported, labeled) | testing |
-| parkedStatus | pending_investigation | unsupported | testing |
-| fleetTelemetry | pending_manufacturer_approval | unsupported | testing |
-| liveExteriorVideo | pending_investigation | unsupported | testing |
-| recordedVideoRetrieval | pending_investigation | **available (manual upload)** | testing |
-| multipleCameraAngles | pending_investigation | available (multi-file upload with angle label) | testing |
-| native/app notifications | pending_investigation | unsupported | unsupported |
+`isCapabilityFunctional(state, environment)` is the only UI/server gate: `available` → functional; `development`/`testing` functional only in simulation with a visible SIMULATED/TEST badge; everything else renders an explanation, never an enabled control. Phase 1 values: Tesla all `pending_*`; Manual: location (participant-reported), recorded upload and multi-angle upload `available`; Mock: `testing` in simulation.
 
 ---
 
 ## 6. API specifications
+All routes `/api/…`, HTTP API v2, Zod from `packages/shared`, correlation headers, typed 400s, idempotency keys on creating POSTs. `agencyId` is never taken from the URL as authority.
 
-All routes are `/api/…`, HTTP API v2, Zod request/response from `packages/shared`, correlation headers, structured 400s. Agency routes: agency JWT authorizer + `getUserContext` + `canXxx` at the top. Participant routes: participant authorizer + principal check. **No route accepts `agencyId` from the URL as authority**; `agencyId` comes from the verified session (agency side) or from the token-resolved request record (participant side).
-
-### 6.1 Participant routes — `/api/vehicle-connect/public/*` (participant JWT unless marked)
-
-| Method / path | Purpose | Notes |
+### 6.1 Participant — `/api/vehicle-connect/public/*` (participant authorizer)
+| Route | Purpose | Step-up |
 |---|---|---|
-| `POST /participants` (no JWT; post-confirm creates) | Create participant profile | Idempotent on Cognito `sub` |
+| `POST /participants` (post-confirm hook) | Create profile (idempotent on `sub`) | |
 | `GET/PATCH /participants/me` | Profile, notification prefs | |
-| `POST /participants/me/verify-phone/start` & `/confirm` | SMS OTP for E.164 ownership | Rate-limited; stores phone hash for dedupe |
-| `GET/POST /vehicles`, `PATCH/DELETE /vehicles/{vehicleId}` | Vehicle enrollment | VIN optional + gated |
-| `GET /manufacturers` | Registry view (functional vs. explanation) | Public data only |
-| `POST /manufacturers/{id}/connect/start` / `GET …/callback` | Account linking | Returns `FEATURE_DISABLED` in Phase 1 |
-| `GET/POST /consents`, `POST /consents/{consentId}/revoke` | Versioned consent ledger | Append-only; revoke emits event |
-| `PUT /vehicles/{id}/location` | Participant-reported location (labeled `independently_reported`) | Short TTL; user-initiated only; no background tracking |
-| `GET /requests` | Active/previous requests for this participant | |
-| `GET /requests/by-token` (token + participant session) | Resolve secure link → request summary | See §7.3 |
-| `POST /requests/{recipientId}/respond` | `accept` / `decline` / `report` | Incident- & media-type-specific consent included |
-| `POST /requests/{recipientId}/uploads` | Create upload (multipart) | Returns presigned part URLs |
-| `POST /requests/{recipientId}/uploads/{mediaId}/complete` | Complete multipart; SHA-256 declared | Triggers scan |
-| `POST /requests/{recipientId}/revoke` | Stop sharing | Terminates future access immediately |
-| `GET /sharing-history` | Per participant | |
-| `POST /account/withdraw`, `DELETE /account` | Withdraw / delete | Explains retention of already-shared evidence |
+| `POST /participants/me/phone/start|confirm` | Phone verification (auth sender or dev inbox) | |
+| `GET/POST /vehicles`, `PATCH/DELETE /vehicles/{id}` | Enrollment | |
+| `GET /manufacturers` | Registry view | |
+| `POST /manufacturers/{id}/connect/start`, `GET …/callback` | Account linking (`FEATURE_DISABLED` in Phase 1) | **Yes** |
+| `GET/POST /consents`, `POST /consents/{id}/revoke` | Versioned ledger | revoke-all: **Yes** |
+| `PUT /vehicles/{id}/location` | Participant-reported, user-initiated | location-permission change: **Yes** |
+| `GET /requests`, `GET /requests/by-token` | List; resolve secure link | |
+| `POST /requests/{recipientId}/respond` | accept / decline / report | live camera: **Yes** |
+| `POST /requests/{recipientId}/uploads` → `…/{evidenceId}/parts` → `…/complete` | Multipart upload (bridge-mediated) | |
+| `POST /requests/{recipientId}/revoke` | Stop sharing | |
+| `GET /sharing-history` | History | |
+| `POST /account/withdraw`, `DELETE /account` | Withdraw / delete | **Yes** |
 
-### 6.2 Agency routes — `/api/vision/vehicle-connect/*` (inside `VisionHttpFunction`)
+### 6.2 Agency — `/api/vision/vehicle-connect/*` (agency JWT authorizer; `VehicleConnectAgencyHttpFunction`, pending C2)
+`GET incidents/{id}/eligibility`, `POST incidents/{id}/requests`, `POST requests/{id}/preview|submit|authorize|terminate`, `GET requests/{id}`, `GET incidents/{id}/requests`, `GET requests/{id}/evidence`, `POST evidence/{id}/view-token`, `POST evidence/{id}/share`, `POST evidence/{id}/revoke-share`, `GET|PUT config`. Gates: `vehicleConnect.*` permissions via `AuthorizationService.canPerform` (C6).
 
-| Method / path | Role gate | Purpose |
-|---|---|---|
-| `GET /incidents/{incidentId}/eligibility` | `canRequestVehicleAssist` | Eligibility result + reason codes + exclusion flags |
-| `POST /incidents/{incidentId}/requests` | `canRequestVehicleAssist` | Create DRAFT (type, radius, capabilities) |
-| `POST /requests/{id}/preview` | same | Compute eligible count + proposed notification (no sends) |
-| `POST /requests/{id}/submit` | same | → PENDING_AUTHORIZATION |
-| `POST /requests/{id}/authorize` | `canAuthorizeVehicleAssist` (dispatcher+; supervisor co-sign configurable) | → AUTHORIZED → send |
-| `GET /requests/{id}` / `GET /incidents/{id}/requests` | `canViewVehicleAssist` | Status, counts, recipient anonymous list |
-| `POST /requests/{id}/terminate` | `canRequestVehicleAssist` | Terminate; cascades media sessions |
-| `GET /requests/{id}/media` | `canReviewVehicleMedia` | List scanned-CLEAN media; presigned view URL (short-lived) |
-| `POST /media/{mediaId}/approve-share` | `canShareVehicleMedia` | Creates `ResponderMediaGrant` |
-| `POST /media/{mediaId}/revoke-share` | same | Revoke grant |
-| `GET /config` / `PUT /config` | `canAdminVehicleConnect` (agencyadmin/agencyit) | Radius, eligible natures, exclusions, expiry, limits |
-
-### 6.3 Responder routes — `/api/field/vehicle-connect/*` (responder principal)
-`GET /incidents/{incidentId}/grants`, `GET /grants/{grantId}/playback` (short-lived URL; assignment re-verified on each call; playback audited).
-
-### 6.4 Platform admin — `/api/rc-admin/vehicle-connect/*` (`rcsuperadmin`, `rcadmin`)
-Registry management, manufacturer flags, agency entitlements, regional availability, global request/notification limits, integration suspension, **emergency kill switch**, retention config, metrics.
+### 6.3 Responder `/api/field/vehicle-connect/*`; 6.4 Platform admin `/api/rc-admin/vehicle-connect/*`
+Responder: list grants, mint short-lived playback URL (assignment re-verified each time, playback audited). Admin (`rcsuperadmin`, `rcadmin`): registry, approval records (dual control, `rcsuperadmin` only), flags/kill switches, entitlements, limits, retention, metrics, abuse queue.
 
 ### 6.5 Cross-cutting
-- Per-IP and per-participant rate limits (WAF + application counters in DynamoDB with TTL following `externalApiRateLimitRepository`).
-- Idempotency key header on all POSTs that create requests, recipients, uploads.
-- Responses never contain other participants' identifiers.
+WAF + application rate limits (TTL counters), responses never contain other participants' identifiers, structured logs without tokens/PII/CAD.
 
 ---
 
 ## 7. Authentication and authorization design
+Full decision text: ADR-VC-001. Summary of structural guarantees:
+1. Different issuer, client and authorizer; participant tokens fail on every agency route and vice versa.
+2. Participant claims never resolve to a role (`normalizeSessionRole` negative test); participants are not `UserContext`, never pass through `AuthorizationService`.
+3. Validated per request: issuer, client ID, `token_use=access`, expiry, group, `custom:principal`, `sessionEpoch`, scopes; step-up uses `auth_time` recency.
+4. Suspension, deletion, global sign-out, epoch bump all take effect on the next call.
+5. Secure link (`/r/{token}`): 256-bit token, SHA-256 only stored, single recipient/request, TTL default 30 min (max 24 h), **requires the enrolled participant's session** (or step-up), conditional-write transitions, expired/terminated ⇒ 410.
 
-### 7.1 Participant identity — new Cognito pool (needs your approval)
-Why: the existing pool is admin-create-only with enforced MFA and is the CAD trust source. Public self-signup requires different policy, and RULE 7 forbids changing the existing pool without explicit authorization.
+### 7.1 Agency RBAC
+New `vehicleConnect.*` permissions (view, request, authorize, review media, share media, admin) in `packages/security`, added to the role matrix with tests. Defaults: view — dispatcher, supervisor, agencyadmin, agencyit, analyst, auditor, command, vertical view roles; request — dispatcher, supervisor, agencyadmin, command, vertical supervisory roles; authorize — dispatcher/supervisor per agency config (supervisor co-sign mandatory for exceptions); review/share — dispatcher, supervisor (agencyadmin review); admin — agencyadmin. `rcitadmin` has none; `rcsuperadmin` platform-wide. Required tests: wrong role ⇒ 403, cross-agency ⇒ denied, participant JWT on agency route ⇒ rejected, product-vertical roles still blocked from PSAP routes, dashboard sections per role.
 
-Design: `rapid-cortex-vc-participants-{stage}` pool, self-signup on, email + phone verification, optional TOTP, `custom:principal=participant`, **no `custom:role`, no `custom:agencyId`**, own app client(s), own pre-token Lambda that strips any agency claims, advanced-security features evaluated for cost (§17). Group `VC_PARTICIPANT` only. `DeletionPolicy: Retain`.
+### 7.2 IAM permission boundaries
+A single **`VehicleConnectPermissionBoundary`** managed policy attached to every Vehicle Connect role. Allow-list only; explicit denies for everything else.
 
-Alternative with less infra: passwordless SMS-OTP custom auth in the same new pool. Recommend starting with email+password+verified phone; revisit.
+**Boundary denies (non-exhaustive):** any DynamoDB action on non-Vehicle-Connect tables except an enumerated read/write list of existing tables (incidents read, agencies read, audit `PutItem`); any `cognito-idp:*` on the agency pool; `sms-voice:*` with any origination identity or configuration set other than Vehicle Connect's; `secretsmanager:GetSecretValue` outside `rapid-cortex/vehicle-connect/*`; `kms:Decrypt|GenerateDataKey` outside Vehicle Connect keys; `events:PutEvents` outside the account/approved bus (RULE 12: nothing to `621957412915`); `sts:AssumeRole` to other accounts; S3 on non-Vehicle-Connect buckets.
 
-### 7.2 Separation guarantees
-1. Different issuer + different HTTP API authorizer → a participant token fails on every agency route; agency tokens fail on participant routes.
-2. `normalizeSessionRole()` must **not** map `custom:principal=participant` to any PSAP role; add a test that participant claims never resolve to a role in `rapid-cortex-roles.ts` (and that `commsupervisor` etc. are not accidentally produced).
-3. Participant principals are not `UserContext` and are not accepted by `AuthorizationService`.
-4. Participant success never creates agency membership, invites, or Cognito group membership in the agency pool.
+| Role | Allowed | Explicitly not allowed |
+|---|---|---|
+| ParticipantApi | `vc-participants` rw, `vc-vehicle-cells` write (location report), `vc-registry` read, invoke Bridge, `vc-participant-audit` put, participant-PII KMS | `vc-agency`, evidence/ingest buckets, SMS send |
+| AgencyApi | `vc-agency` rw (own agency keys), `vc-registry` read, incidents/agencies read, audit `PutItem`, invoke Bridge (preview/match), evidence presign GET (tag condition), SQS send (notify) | `vc-participants`, `vc-vehicle-cells`, PII KMS key, ingest/quarantine buckets |
+| Bridge | `vc-agency` rw, `vc-participants` read (consent/vehicle ownership), `vc-vehicle-cells` read, ingest presign + multipart completion, SQS send | PII KMS decrypt, evidence read, SMS send |
+| Notifier | `vc-participants` read + PII decrypt, `vc-agency` update delivery attrs only, SMS send (VC identity+config set), SES | evidence, ingest |
+| MediaScanHandler | ingest `GetObjectTagging`/version reads, quarantine put, `vc-agency` update scan attrs | evidence write, participants |
+| MediaValidator | ingest GetObject **only when tag = NO_THREATS_FOUND**, evidence put (sets `vc-state`), `vc-agency` update validation attrs | participants, quarantine read |
+| Sweepers / KillSwitch | per-agency queries on sparse status GSIs, terminate/revoke actions | participant PII |
+| RcAdminApi | `vc-registry` rw, `vc-participant-audit` put | evidence read |
+| GuardDutyMalwareProtectionRole | per AWS requirements, scoped to the ingest bucket and its CMK | everything else |
 
-### 7.3 Secure request link
-- URL: `https://connect.nexcortiq.us/r/{token}`; token = 256-bit random, only SHA-256 stored (same approach as `incidentMedia.tokenHash`), single recipient, single request.
-- Link alone is **not enough**: the viewer must hold a participant session for the enrolled participant, or complete an SMS OTP to the enrolled number (step-up). A forwarded link cannot be used by someone else.
-- Short TTL (default request expiry 30 min, agency-configurable, hard max 24 h). Expired/terminated/revoked requests return 410 and cannot be reused (acceptance criterion).
-- Replay: accept/decline are state transitions guarded by conditional writes; second submission is a no-op returning current state.
-- Abuse: "Report suspicious request" creates an abuse record and may auto-suspend that agency's ability to send (admin review).
-
-### 7.4 Tenancy — explicit exception to "agencyId on every DynamoDB access"
-Participant-domain rows are **not agency-owned**. Compensating controls:
-- Participant tables are keyed `PARTICIPANT#{id}` and readable only by (a) the participant authorizer scoped to `sub` → participantId, and (b) the matching/notification service roles via IAM-restricted Lambdas.
-- Agency-domain tables always carry `AGENCY#{agencyId}` in the key; every query is a key condition.
-- The token-hash resolver is the only cross-domain read and returns `{agencyId, requestId, recipientId}` without PII.
-- Agency IAM roles have **no** permission on participant tables; participant roles have no permission on agency evidence tables except the narrowly scoped presigned-upload prefix.
-- `rcsuperadmin` keeps cross-tenant access; `rcitadmin` is **not** admitted on request/media rows (matches `TenantAccessGuard` semantics).
-
-I recommend you explicitly accept this exception, because it deviates from the literal wording of the global rule.
-
-### 7.5 Agency RBAC (new helpers modeled on `rapid-vision/authz.ts`)
-
-| Helper | Allowed |
-|---|---|
-| `canViewVehicleAssist` | dispatcher, supervisor, agencyadmin, agencyit, analyst, auditor (read-only), command, vertical view roles |
-| `canRequestVehicleAssist` | dispatcher, supervisor, agencyadmin, command, vertical supervisory roles (**not** analyst/auditor/agencyit-by-default) |
-| `canAuthorizeVehicleAssist` | dispatcher/supervisor per agency config (`singleAuthorizer` vs `dispatcherPlusSupervisor`); mandatory supervisor for exception incidents |
-| `canReviewVehicleMedia` | dispatcher, supervisor, agencyadmin (incident-assigned) |
-| `canShareVehicleMedia` | dispatcher, supervisor |
-| `canAdminVehicleConnect` | agencyadmin (agencyit view) |
-| Platform admin | rcsuperadmin, rcadmin (kill switch, registry); rcitadmin none |
-
-Required tests per `.cursorrules`: wrong role → 403; cross-agency → 403/404; participant JWT on agency route → 401/403; product-vertical roles that shouldn't reach PSAP routes remain denied. Dashboard isolation: Vehicle Connect tab appears only for roles that have `canViewVehicleAssist` **and** the Vision entitlement **and** the flag.
-
-### 7.6 Responder access
-Reuse `verifyResponderPrincipal` and assignment checks. Grant is per `(mediaId, incidentId, responderUserId|unit)`, max TTL minutes (default 15), re-verified on each playback fetch, revocable, audited. Responders never get participant identity, account IDs, or manufacturer tokens.
+`dynamodb:Attributes` conditions prevent the participant/bridge roles from writing `securityState`. Per rule: explicit ARNs (no `*` for fine-grained services), statement-level `!If` only (never `AWS::NoValue` inside `Resource:`), then run `check-iam-novalue-resources.py` and `check-iam-managed-policy-sizes.py --headroom 512`. A static test parses the built template and fails if an agency role references participant resources.
 
 ---
 
-## 8. Data model specifications
+## 8. Data model and DynamoDB access patterns
 
-DynamoDB, `rapid-cortex-vc-{table}-{stage}`, `DeletionPolicy: Retain`, PITR on, SSE with a dedicated KMS key. New tables go in `stack-data-layer-vehicle-connect.yaml`. IAM: tables are used only by Vehicle Connect Lambdas → **own role in own stack** (same as Live Assist), which avoids bloating shared managed-policy shards A/B/C. I will still run `check-iam-managed-policy-sizes.py --headroom 512` and `check-iam-novalue-resources.py` to prove nothing regressed. All environment values are `SIM#`-prefixed in simulation.
+Tables `rapid-cortex-vc-{name}-{stage}`, `DeletionPolicy: Retain`, PITR, SSE-KMS, field-level encryption (KMS data keys) for phone/email/VIN/precise location. New tables in `stack-data-layer-vehicle-connect.yaml`. Simulation rows use `SIM#` key prefixes.
 
-### 8.1 Participant domain (platform-scoped)
+### 8.1 Tables
+| Table | Domain | Keys |
+|---|---|---|
+| `vc-participants` | Platform | `PK=PARTICIPANT#{id}`; `SK=PROFILE`, `VEHICLE#{vid}`, `CONN#{mfr}`, `CONSENT#{type}#{iso}` (append-only), `NOTIFPREF`. GSIs: `ByCognitoSub`, `ByPhoneHash` |
+| `vc-vehicle-cells` | Platform | `PK=CELL#{geohash5}`; `SK=VEHICLE#{vid}`; attrs: location class, rounded lat/lng, accuracy, observedAt, parked, denormalized eligibility flags; **TTL 2 h**, no history |
+| `vc-registry` | Platform | `PK=MFR#{id}` `SK=CAPABILITIES|APPROVAL#{n}`; `PK=FLAGS` `SK=GLOBAL|MFR#{id}|KILL#{scope}` |
+| `vc-participant-audit` | Platform | `PK=SUBJECT#{participantId|PLATFORM}`, `SK=AUDIT#{iso}#{id}` (C4) |
+| `vc-agency` | Agency | `PK=AGENCY#{agencyId}`; `SK=REQUEST#{rid}`, `REQUEST#{rid}#RECIPIENT#{id}`, `REQUEST#{rid}#EVENT#{iso}#{n}`, `EVIDENCE#{eid}`, `EVIDENCE#{eid}#COC#{n}`, `GRANT#{gid}`, `VC_CONFIG`. GSIs: `ByIncident`, `ByRequest`, `ByTokenHash` (sparse), `ByAgencyStatus` |
+| `vc-rate-limits` | Platform | counters with TTL |
+| `vc-dev-inbox` | Simulation only | SMS/email simulator inbox with TTL; table exists only where simulation is permitted |
 
-**`vc-participants`** — `pk=PARTICIPANT#{id}`
-| sk | Entity |
-|---|---|
-| `PROFILE` | VehicleConnectParticipant (cognitoSub, emailHash, phoneHash, phoneVerifiedAt, status, createdAt) |
-| `VEHICLE#{vehicleId}` | RegisteredVehicle (manufacturer, model, year, nickname, color?, vinEncrypted?, enrollmentStatus, locationPermission, mediaCapabilities, integrationHealth, lastConnectedAt, consentVersion) |
-| `CONN#{manufacturer}` | ManufacturerConnection (status, secretArn → tokens live in Secrets Manager/KMS-wrapped, not here) |
-| `CONSENT#{type}#{iso}` | VehicleConsentRecord (immutable; `grant|revoke`, version, scope, expiresAt, ip hash, UA hash) |
-| `NOTIFPREF` | notification preferences |
-| `AUDIT#{iso}#{id}` | participant-side audit (append-only, conditional put) |
+### 8.2 Access patterns
+| ID | Pattern | Index / key | Caller | Notes |
+|---|---|---|---|---|
+| AP-P1 | Participant profile | `PARTICIPANT#id / PROFILE` | ParticipantApi | id from verified token mapping, never URL |
+| AP-P2 | Vehicles, consents | `PK` + `begins_with(SK)` | ParticipantApi, Bridge | ledger reduction in code |
+| AP-P3 | Phone dedupe/abuse | `ByPhoneHash` | ParticipantApi | hash only |
+| AP-P4 | Nearby vehicles | `CELL#gh5` × 9 neighbors | Bridge matcher only | haversine post-filter; no scan |
+| AP-P5 | Delete account | `PK` query | deletion workflow | cascades Secrets Manager, Cognito |
+| AP-A1 | Get request (+children) | `AGENCY#a / begins_with(REQUEST#r)` | AgencyApi, Bridge | |
+| AP-A2 | Requests for incident | `ByIncident` | AgencyApi | key condition includes agencyId |
+| AP-A3 | Resolve secure link | `ByTokenHash` | Bridge (XB-1) | returns agency/request/recipient ids only |
+| AP-A4 | Evidence by id / by request | `AGENCY#a / EVIDENCE#e`, `ByRequest` | AgencyApi, media roles | |
+| AP-A5 | Scan result → evidence | parse `agencyId`/`evidenceId` from server-assigned key, `GetItem`, verify stored key+version+etag | ScanResultHandler | never trust event content alone |
+| AP-A6 | Expiry/timeout sweeps | `ByAgencyStatus` per enabled agency | Sweepers | **per agency**, never cross-agency in one pass |
+| AP-A7 | Grants | `GRANT#…` with TTL | AgencyApi, Responder | |
 
-GSIs: `ByCognitoSub`, `ByPhoneHash` (dedupe/abuse), `ByStatus` (admin metrics, sparse).
+### 8.3 Cross-boundary operations (all in the Bridge, each with app-layer authorization)
+XB-1 resolve link → participant+request binding; XB-2 respond (accept/decline) → consent + state; XB-3 matching → consented cells only → recipient rows with encrypted pseudonymous participant refs; XB-4 notification dispatch → Notifier (PII decrypt) after gate; XB-5 upload init/complete; XB-6 revoke cascade; XB-7 deletion cascade. Every XB op audits to both the agency audit (no PII) and the participant audit.
 
-**`vc-vehicle-cells`** — location index (not the ALS tracker)
-`pk=CELL#{geohash5}`, `sk=VEH#{vehicleId}`; attrs: `participantId`, `locationSource` (`manufacturer_verified|independently_reported|participant_device|simulated`), `lat/lng` (rounded), `accuracyM`, `observedAt`, `parked?`, `manufacturer`, `eligibleFlags`. **TTL 2 hours** (agency can lower). No history retained. Precision 5 (~4.9 km cell) with 3×3 neighbors then haversine post-filter covers up to the 1-mile option; hot cells are bounded by participant count.
-
-Rules: `participant_device` source is stored only as a distinct class and **never treated as vehicle location** (directive: do not infer vehicle location from phone). Default matching excludes it.
-
-### 8.2 Agency domain (tenant-scoped)
-
-**`vc-requests`** — `pk=AGENCY#{agencyId}#REQ#{requestId}`
-| sk | Entity |
-|---|---|
-| `META` | VehicleAssistanceRequest (incidentId, type, status, radiusMeters, createdBy, authorizedBy[], expiresAt, counters, idempotencyKey, ttl for expired drafts) |
-| `EVT#{iso}#{n}` | State-transition event (from, to, actor, reason) |
-| `RCPT#{recipientId}` | AssistanceRequestRecipient (opaque `recipientId`, `participantRef` = encrypted pointer, state, tokenHash, deliveredAt, viewedAt, respondedAt, consentRef, notification refs, ttl) |
-| `MEDIA#{mediaId}` | pointer to media record |
-| `GRANT#{grantId}` | ResponderMediaGrant |
-
-GSIs: `ByIncident` (`AGENCY#a#INC#i` / created), `ByTokenHash` (hash → agency/request/recipient; sparse), `ByStatusExpiry` (expiry sweeper; sparse).
-
-**`vc-media`** — `pk=AGENCY#{agencyId}#REQ#{requestId}`, `sk=MEDIA#{mediaId}`
-VehicleRecording / VehicleMediaSession: `sourceClass` (`live|delayed_live|recently_recorded|historical|simulated`), `originType` (`vehicle_camera|smartphone|simulated`), `cameraAngle`, `capturedAt` + `timestampProvenance` (`source_supplied|owner_entered|independently_verified`), `locationProvenance`, `originalS3Key`, `derivativeS3Keys[]`, `sha256`, `byteSize`, `scanStatus` (`PENDING|CLEAN|INFECTED|ERROR`), `retentionExpiresAt`, `legalHold…`, `mediaSessionState`.
-
-**`vc-config`** — platform registry (`pk=MFR#{id}`), agency config (`pk=AGENCY#{id}`, `sk=VC_CONFIG`), abuse reports, kill-switch state.
-
-Audit for agency-side events uses the existing `AuditRepository` with new `AUDIT_EVENT_TYPES`: `vehicle_connect.request.{created,submitted,authorized,sent,terminated,expired}`, `…recipient.{delivered,viewed,accepted,declined,revoked,failed}`, `…media.{upload_started,uploaded,scan_clean,scan_infected,viewed,shared,share_revoked,played}`, `…consent.{granted,revoked}`, `…admin.{config_changed,kill_switch,registry_changed}`, `…abuse.reported`.
-
-### 8.3 Conventions
-Conditional writes for every transition (`#status = :from`), idempotency keys, TTL on temporary rows (expired recipients, OTP, tokens), evidentiary rows use retention keys like `incident-media.ts`, no Scan, no cross-tenant query.
-
-### 8.4 Evidence S3
-`rapid-cortex-vc-evidence-{stage}-{accountId}`; prefix `vehicle-connect/{agencyId}/{requestId}/{mediaId}/original` and `/derived/`; SSE-KMS; versioning on; Block Public Access; no ACLs; presigned URLs only; a **quarantine prefix** that Lambda roles cannot read until `scanStatus=CLEAN`.
+### 8.4 Retention
+Location rows 2 h TTL; recipient/token rows TTL after expiry + grace; evidence follows agency policy and legal hold. `RetentionPolicyService` is a stub, so Vehicle Connect implements S3 lifecycle, DynamoDB TTL, legal-hold checks and an audited purge job (C14, **gate for real uploads**).
 
 ---
 
-## 9. Consent management design
+## 9. Consent management
+Types: enrollment, manufacturer_authorization, vehicle_location, sms_notifications, email_notifications, browser_notifications, recorded_footage_share*, live_camera_share*, responder_distribution* (*incident-scoped). Append-only ledger; version, text hash, scope, expiry, IP/UA hashes. Enrollment ≠ camera access; recorded ≠ live. Revocation: writes revoke record, terminates sessions, voids upload sessions and grants for future access; collected evidence follows retention/legal hold (stated in UI). SMS consent is separate from Pre-Arrival, requires a verified number, STOP/HELP mirrored from the carrier. Consent-version bump forces re-consent.
 
-**Types:** `enrollment`, `manufacturer_authorization`, `vehicle_location`, `sms_notifications`, `browser_notifications`, `recorded_footage_share` (incident-specific), `live_camera_share` (incident-specific), `responder_distribution` (incident-specific).
+## 10. Geospatial matching
+Triggered only by a dispatcher `preview`/`submit`. Inputs: incident coordinates (`cadCoordinates` → `callerLocationLat/Lng`), `cadLocationConfidence`, `cadJurisdiction` + geofence check, agency radius (250 ft … 1 mi, agency-defined within platform max). geohash5 3×3 → haversine → predicates: active enrollment, current consents, allowed location class (`manufacturer_verified`, `independently_reported`; `participant_device` only by explicit agency+participant opt-in and labeled; `simulated` only in simulation), freshness (≤15 min default), accuracy, parked (unknown ineligible unless agency allows), capability **available** per registry, approval record, jurisdiction/region, notification preference, frequency caps, prior decline, abuse cooldown. Dispatcher receives counts and reason histogram only. Phase 1: user-initiated "I'm parked here" reports and simulated vehicles; no continuous tracking, no phone-derived vehicle location.
 
-**Rules**
-- Ledger is append-only; current state = latest record per `(participantId, type, scope)`.
-- Each record: `consentVersion`, text hash, `grantedAt`, `expiresAt?`, `scope` (`vehicleId` or `requestId`+`mediaType`), method, IP/UA hashes.
-- **Enrollment ≠ camera access.** Media consent is created only on the request page, per incident and per media type; recorded-only never implies live.
-- **Revocation** writes a `revoke` record, immediately: terminates active media sessions, invalidates presigned upload URLs/ResponderMediaGrants for *future* access, and blocks new playback. Already-collected evidence follows agency retention/legal hold; the consent UI states this plainly.
-- SMS consent is separate, double opt-in (reply or link confirmation), STOP honored platform-wide via End User Messaging opt-out list; **Vehicle Connect checks opt-out fail-closed** (the opposite of Pre-Arrival's fail-open), because these messages are voluntary solicitations.
-- Consent-version bump forces re-consent before the next request is shown.
-
----
-
-## 10. Geospatial matching design
-
-**Trigger:** only after a dispatcher `preview` or `submit`. Never automatic from CAD priority or `incident.created`.
-
-**Inputs:** incident coordinates (`cadCoordinates` → `callerLocationLat/Lng`), `cadLocationConfidence`, agency config radius (options: 250 ft, 500 ft, 1,000 ft, 0.25/0.5/1 mi, agency-defined within platform max), jurisdiction (`cadJurisdiction` + `geofence.ts` polygon check).
-
-**Algorithm:** geohash5 3×3 cell queries → haversine filter → eligibility predicates → rank → cap by agency max recipients → return `{eligibleCount, cappedCount, reasonHistogram}` to the dispatcher. Recipient list is created server-side; dispatcher sees anonymous recipient IDs and state, **not** participants, until accept.
-
-**Eligibility predicates (all must pass):** enrollment active; current consents (`enrollment`, `vehicle_location`, notifications on a channel); location source allowed by agency config; freshness (≤ `maxLocationAgeMinutes`, default 15 for emergency use; agencies may tighten); accuracy ≤ threshold; vehicle supports requested media type per **registry state and participant capability**; parked required when known (unknown → ineligible unless agency allows); inside agency jurisdiction/region availability; manufacturer approval for that location source; notification preference matches; frequency cap (per participant per 24 h and per agency per hour); not previously declined this incident; not in an abuse cooldown.
-
-**Location class labels** (displayed everywhere and stored): `manufacturer_verified`, `independently_reported`, `participant_device`, `simulated`. Only the first two are matchable; the third requires explicit agency config *and* participant consent and is labeled "phone location."
-
-**Phase 1:** `independently_reported` (participant taps "I'm parked here" — user-initiated, timestamped) and `simulated`. No continuous tracking. No background location collection from the web portal.
-
-**Privacy:** index retains only the latest point with TTL; matching reads are audited (agency, incident, radius, count — not identities).
-
----
-
-## 11. Public web portal design (`connect.nexcortiq.us`)
-
-**Recommendation:** separate Next.js app `apps/vehicle-connect-web` in the monorepo.
-- **For:** the main `apps/web` middleware is large and role-aware; public civilians should not receive agency bundles, share cookies, or traverse jurisdiction routing. Cleaner CSP/CORS and independent kill-switch.
-- **Against:** one more deployable (~+$18–40/mo on Fargate, or static+API if fully client-rendered).
-- **Alternative:** host routing inside `apps/web` (`connect.nexcortiq.us` → route group). Cheaper, but couples fate and widens blast radius.
-Decision requested (see end).
-
-**Pages (directive §4):** landing; create account; sign in; verify email; verify mobile; register vehicle; connect manufacturer account (shows registry-driven availability); my vehicles; notification preferences; privacy & consent; active requests; sharing history; account settings; withdraw; delete account; plus `/r/{token}` assistance request page and `/.well-known/` (Tesla key later).
-
-**PWA:** manifest + service worker (app-shell caching only, **never cache request pages or media**); installable but not required. Browser notifications optional; **web-push needs VAPID + subscription storage and (on iOS) a home-screen-installed PWA**, so SMS remains the primary channel. Gated by `VEHICLE_CONNECT_PWA_ENABLED`.
-
-**Assistance request page (mobile-first):** agency identity (verified display name), expiry countdown, safety text ("respond only when safely parked; do not approach"), per-capability options rendered via the registry rule, explicit per-incident consent, separate buttons: Share Saved Footage / Share Live Cameras / Share Both / Decline, "Stop sharing", "Report suspicious request", "What happens to shared video?" retention explanation. No incident details beyond a generic category.
-
-**Frontend standards:** server components by default, Tailwind dark theme, `NEXT_PUBLIC_ENABLE_*` gates, no logos with `w-full h-auto`, verify PNG dimensions, tests with Vitest.
-
----
+## 11. Public portal design (`apps/vehicle-connect`)
+Per ADR-VC-002. Pages: landing, create account, sign in, verify email, verify mobile, register vehicle, connect manufacturer (registry-driven availability), my vehicles, notification preferences, privacy & consent, active requests, sharing history, account settings, withdraw, delete, `/r/{token}` request page, dev-only inbox (simulation). PWA shell only; web-push needs VAPID and (on iOS) an installed PWA, so SMS remains primary. Request page: verified agency name, expiry, safety copy, per-capability options via `isCapabilityFunctional`, per-incident consent, decline/stop/report, retention explanation, cabin-audio warning for uploads (C17). Isolation: host-only `__Host-` cookies, strict CSP, own CloudFront+WAF, no `apps/web` imports (lint + CI), nothing from CAD/agency present in the bundle.
 
 ## 12. Feature flags
-
-**Policy conflict to resolve:** repo policy says new operational flags default ON when unset, except pilot-gated or legal/ops-risk flags. Vehicle Connect fits the exception (legal exposure, civilian privacy, manufacturer terms, your directive). Therefore:
-- Add `featureEnabledDefaultOff(name)` (explicit) in `apps/api/src/lib/env.ts` and `envFlagDefaultOff` in `runtime-flags.ts`.
-- The "default-on" test required for new flags is replaced by a **default-off test** for each flag below, plus a test that the simulation flag defaults ON only in `simulation` environment.
-- `.env.example` and `scripts/env-api-*.sh` get the flags with explicit values.
-
-Flags (names per directive; web mirrors via `NEXT_PUBLIC_ENABLE_VEHICLE_CONNECT_*` for UI visibility only; **server is the authority**):
-`VEHICLE_CONNECT_ENABLED`, `…_PUBLIC_PORTAL_ENABLED`, `…_SIMULATION_ENABLED` (default **true** only outside production), `…_SMS_ENABLED`, `…_PWA_ENABLED`, `…_MANUAL_UPLOAD_ENABLED`, `…_LIVE_VIDEO_ENABLED`, `…_RECORDED_VIDEO_ENABLED`, `…_RESPONDER_SHARING_ENABLED`, `…_MANUFACTURER_LOCATION_ENABLED`, `…_NATIVE_NOTIFICATIONS_ENABLED`, plus the Tesla flags in §7 of the directive. Emergency kill switch is a DynamoDB-backed runtime switch (fast, no deploy) layered above env flags.
-
----
+See ADR-VC-004 for the complete flag list, hierarchy, layers, approval-record rule, kill switches and audit. Implementation: `featureEnabledStrict()` (api) and strict `envFlag` (web) returning false on missing/invalid; `resolveVehicleConnectGate()` is the only decision point; matrix tests cover every parent/child, agency and manufacturer restriction, kill-switch propagation, "flag without approval record never enables Tesla", and "simulation refuses to run on dev|prod|pilot".
 
 ## 13. State machines
+Request, recipient, media-session machines as in v1 (transition tables in `packages/shared`, conditional writes, `EVENT#` rows, audit). **Media security states** (ADR-VC-005): `UPLOAD_PENDING → UPLOADED → SCAN_PENDING → SCANNING → SCAN_PASSED → VALIDATION_PENDING → AVAILABLE`, plus `THREAT_DETECTED → QUARANTINED`, `SCAN_FAILED`, `SCAN_UNSUPPORTED`, `REJECTED`. Property tests: no write outside the table; terminal states absorbing; `AVAILABLE` unreachable without both a clean scan record and a validation record for the same version.
 
-Defined once in `packages/shared/src/vehicle-connect/state-machines.ts` as transition tables; every write uses conditional `#status = :from`; every transition appends an `EVT#` row with actor and timestamp, and an audit event.
+## 14. Media ingestion workflow (recorded video)
+1. **Issue** (Bridge): checks identity, request ACTIVE, recipient ACCEPTED, incident+media-type consent, flags/kill switch, file count/size/type declarations → evidence row `UPLOAD_PENDING`, server-chosen key `ingest/{agencyId}/{requestId}/{evidenceId}/{n}`, multipart upload created, presigned part URLs (≤15 min).
+2. **Upload** direct to ingest bucket; no tagging headers; overwrite denied.
+3. **Complete** (Bridge, not client): `CompleteMultipartUpload`, record `versionId`, `etag`, size (sum of parts ≤ cap) → `UPLOADED` → `SCAN_PENDING`; `SCANNING` with a scan SLA timer.
+4. **GuardDuty** scans the new version and tags it. EventBridge → SQS → **ScanResultHandler** verifies bucket/key/version/etag against the evidence row **and** re-reads the version's tag; both must agree.
+5. Clean ⇒ `SCAN_PASSED`. Threat ⇒ `THREAT_DETECTED` → copy exact version to quarantine → delete from ingest → `QUARANTINED` → security alarm. Unsupported / failed / access-denied / missing / timeout ⇒ `SCAN_UNSUPPORTED` / `SCAN_FAILED` (blocked).
+6. **MediaValidator** (only after `SCAN_PASSED`, IAM-conditioned on the clean tag): magic-byte signature, container/codec allow-list via `ffprobe` in a no-egress container, duration/resolution limits, audio-track detection, **streaming SHA-256 of the exact version**, compare client hash if supplied ⇒ `VALIDATION_PENDING → AVAILABLE | REJECTED`.
+7. **Promote**: copy that version to the evidence bucket (evidence CMK), tag `vc-state=available`, re-verify size/hash, append chain-of-custody rows, delete from ingest.
+8. **Access**: presign GET, responder grants, any playback/download/transcode require `AVAILABLE` + tag + approved version ID. Sweepers fail items stuck in `SCAN_PENDING/SCANNING` (default 15 min, scaled by size) to `SCAN_FAILED`.
+Originals are preserved; derived previews are separate keys, created only post-`AVAILABLE`.
 
-**Request:** `DRAFT → PENDING_AUTHORIZATION → AUTHORIZED → NOTIFICATIONS_SENT → ACTIVE → COMPLETED`; `DRAFT|PENDING_AUTHORIZATION|AUTHORIZED|NOTIFICATIONS_SENT|ACTIVE → CANCELLED`; `AUTHORIZED|NOTIFICATIONS_SENT|ACTIVE → EXPIRED`. Terminal: `COMPLETED|EXPIRED|CANCELLED`. `ACTIVE` = first acceptance. Uniqueness: one open request per `(incidentId, type)`.
+**Live video (Phase 3):** designed, disabled. `VehicleMediaSession` references a KVS channel (not `LiveVideoSession`); explicit `live | delayed_live | recently_recorded | historical | simulated` source classes (recorded can never be `live`); exterior-only camera enum; smartphone video labeled "Phone camera — not a vehicle camera."
 
-**Recipient:** `PENDING → DELIVERED → VIEWED → ACCEPTED|DECLINED`; any non-terminal → `EXPIRED|FAILED`; `ACCEPTED → REVOKED`.
-
-**Media session:** `REQUESTED → CONSENT_PENDING → AUTHORIZED → CONNECTING → ACTIVE ⇄ PAUSED → COMPLETED`; any non-terminal → `TERMINATED|EXPIRED|FAILED`. For recorded upload the path is `REQUESTED → CONSENT_PENDING → AUTHORIZED → ACTIVE (uploading) → COMPLETED`. Duplicate prevention: unique `(requestId, recipientId, mediaType)` conditional key.
-
-Property tests: no transition outside the table is writable; terminal states are absorbing; revoke after completion cannot reopen access; expired requests reject all participant actions.
+## 15. Dispatcher dashboard / 16. Responder integration
+As v1: Vehicle Connect tab inside iQ Vision (composer with eligibility and exact notification preview, request monitor with counts and anonymous rows, media review showing only the five approved labels, share-to-responders, class-labeled map, integration health, terminate). Responder cards per grant with short-lived, assignment-verified, audited playback; no PII, no accounts, no unshared media.
 
 ---
 
-## 14. Live and recorded media architecture
+## 17. AWS infrastructure and operating cost
 
-### 14.1 Recorded (Phase 1)
-1. Participant accepts with `recorded_footage_share` consent (incident-scoped).
-2. API issues **multipart** upload (part size 16 MB, max parts per limit; max file size agency/platform configurable, default 2 GB; max N files; content-type + extension allow-list `video/mp4`, `video/quicktime`, `video/x-matroska` etc.), short-lived presigned part URLs, SSE-KMS enforced via bucket policy.
-3. Client declares SHA-256 per file; server verifies via S3 checksum (`ChecksumSHA256`) on complete; stores `sha256` and `byteSize`.
-4. `uploaded` → **quarantine prefix** → malware scan → `CLEAN` moves/flags object; `INFECTED` deletes + audits + notifies; **dispatcher cannot view until CLEAN**.
-5. Original preserved immutably; previews/transcodes are derived artifacts (MediaConvert only if cost-justified; Phase 1 can play MP4 natively and skip transcoding).
-6. Owner chooses specific clips; UI never lists whole history (the portal only sees what the participant selects from their device).
-7. Provenance recorded: `timestampProvenance`, `locationProvenance`, `originType`.
-8. Retention via agency policy + legal hold, reusing `retentionExpiresAt` / `retGsi*` conventions.
-
-Malware scanning options (new infra, needs approval; neither exists today):
-| Option | Pros | Cons |
+### 17.1 Resources
+| Resource | New / reuse | Justification |
 |---|---|---|
-| **GuardDuty Malware Protection for S3** | Managed, no code | Per-GB cost dominates at video volumes; size limits to confirm |
-| ClamAV in Lambda/Fargate | Cheap per scan | We operate signatures/updates; Lambda limits for large files (Fargate task better) |
-Recommend GuardDuty for the pilot and re-evaluate on measured volume.
+| Participant Cognito pool + client(s) + triggers | New | ADR-VC-001 |
+| Tables (§8), 3 S3 buckets, 5 KMS keys (participant PII, evidence, ingest, quarantine, tables) | New | Isolation |
+| GuardDuty Malware Protection plan (ingest bucket) | New | ADR-VC-005 |
+| EventBridge rule + SQS queues/DLQs | New | Scan results, notify, sweepers, kill-switch fan-out |
+| Lambdas: participant API, agency API, bridge, notifier, scan handler, validator (container image), sweepers, kill-switch, admin, authorizer helpers | New | Role separation |
+| HTTP API route(s)/authorizers | New in new stack | C2 |
+| Portal: separate ECS service + target group + ECR repo; dedicated or shared ALB; separate CloudFront + WAF | New | ADR-VC-002 |
+| SMS: dedicated origination identity, configuration set, opt-out list | New (founder registers) | ADR-VC-006 |
+| Secrets Manager (Tesla placeholders, BFF client secret, token HMAC) | New secrets | |
+| WAF (portal ACL, Cognito association) | New | Abuse prevention |
+| ECS telemetry server + NLB | **Not now** (Phase 2) | |
+| Amazon Location tracker/geofences for participants | Not used | |
 
-### 14.2 Live (Phase 3; designed now, disabled)
-- `VehicleMediaSession` references a KVS signaling channel created through the same helpers as `liveVideo` (`kinesisWebRtcService`), but is a **separate record type** (does not overload `LiveVideoSession.callerPhone`).
-- Source classes: `live`, `delayed_live`, `recently_recorded`, `historical`, `simulated`. UI function `sourceLabel()` is the only place labels are produced; **recorded media can never carry `live`** (schema refinement + test).
-- Metadata surfaced: start time, camera angle, latency estimate, `lastFrameAt`, health, `consentExpiresAt`, dispatcher terminate, auto-expire, responder grants.
-- Smartphone live (optional Phase 1.5): reuse the existing caller-live-video join flow with `originType: "smartphone"`; UI badge reads **"Phone camera — not a vehicle camera."**
-- Interior cameras/microphones: not representable in the schema (`cameraAngle` enum: `front|rear|left|right|other_exterior`). Adapters returning anything else are rejected.
+### 17.2 Estimated monthly cost (order-of-magnitude)
+**Assumptions:** one agency, 2,000 participants, 30 requests/month, ~150 recipients/request (~4,500 notification SMS), ~270 uploads/month averaging 300 MB (~80 GB scanned), 240 GB retained, no live video.
 
----
-
-## 15. Dispatcher dashboard design (iQ Vision → Vehicle Connect)
-
-Tab inside `VisionCommandCenter`; hidden unless flag + entitlement + role.
-
-Panels: **Request composer** (incident link, eligibility result with reasons and exclusion warnings, radius picker limited to agency config, request type limited to available capabilities, notification preview with the exact SMS text, authorize button); **Request monitor** (eligible, sent, delivered, viewed, accepted, declined, expired, failed — counts and anonymous rows); **Media review** (scan status, source class badges, timestamps with provenance, angle, split-screen multi-angle viewer); **Share to responders** (select assigned responders, duration, notes; revoke); **Map** (aggregate/consented-and-accepted points only, labeled by location class; simulated markers visibly tagged); **Integration health** (registry state per manufacturer, last error); **Terminate request**.
-No owner PII shown by default; "reveal contact" is not provided in Phase 1.
-
----
-
-## 16. Responder integration design
-
-Responder dashboard card per grant: incident ref, angle, capture time and provenance, source location (class-labeled), dispatcher note, playback. Access: assignment verified per request; grant TTL short; playback URL minted per play, audited; revocation immediately denies future URL minting; mobile-safe player; responders cannot see unshared media or request lists. No automatic distribution of participant submissions.
-
----
-
-## 17. AWS infrastructure requirements and operating cost estimates
-
-### 17.1 Reuse vs. new
-
-| Service | Verdict | Justification |
+| Item | Production pilot | Staging (always on) |
 |---|---|---|
-| API Gateway, Lambda, DynamoDB, S3, KMS, Secrets Manager, CloudWatch/CloudTrail, EventBridge, SQS, KVS, End User Messaging, SES | **Reuse** existing account services; new resources in new stacks | Per `aws-native-deployment` precedent |
-| **Cognito (new participant pool)** | **New** | Cannot reuse admin-only MFA pool (§7.1) |
-| **WAF (new web ACL for the public portal host)** | New or extend existing | Public endpoint protection; reuse existing rule groups (Bot Control, rate limits) |
-| **CloudFront + ACM + Route 53 for `connect.nexcortiq.us`** | New distribution/record | Needs domain delegation under `nexcortiq.us` (check which account holds the zone) |
-| **Malware scanning** | New | Gap (§14.1) |
-| **Portal hosting** | ECS (reuse cluster) or static | See §11 |
-| ECS Fargate telemetry server + NLB | **Phase 2 only**, not proposed now | Tesla Fleet Telemetry needs persistent mTLS |
-| Amazon Location tracker/geofences | **Not used** for participants | Different data class; rule for `rc-tracker-dev` |
-| SMS sender | **New sender/campaign needed** | `+13198358230`/10DLC belong to Pre-Arrival and must not be altered; vertical alerts note "never use 10DLC" for mass messaging and use a short code. A new registration has multi-week lead time. Phase 1 runs on simulator/mock |
+| Notification SMS (~$0.011/segment all-in) | ~$50 | $0 (simulator) |
+| Phone-verification SMS (steady state; first month onboarding ~+$35 one-time) | ~$2 | $0 |
+| 10DLC campaign recurring (one-time vetting extra; a second registration may be needed, C16) | ~$10 | — |
+| GuardDuty malware scanning (~$0.60/GB scanned, verify) | ~$48 | ~$1 |
+| Validation compute (hash + ffprobe) | ~$4 | ~$1 |
+| S3 (ingest transient, evidence, quarantine, requests, copies) | ~$8 | ~$1 |
+| DynamoDB on-demand | ~$7 | ~$2 |
+| Lambda + API Gateway + SQS + EventBridge | ~$8 | ~$2 |
+| Cognito (within free tier at this scale; passkey-capable tier to verify; Plus-tier threat protection ~$0.02/MAU not recommended) | ~$0 | ~$0 |
+| WAF ACL + rules (+~$10 if Bot Control added) | ~$12–22 | ~$8 |
+| CloudFront + Route 53 + ACM | ~$6 | ~$3 |
+| Portal ECS Fargate (prod 2 × 0.5 vCPU/1 GB; staging 1 task) | ~$36 | ~$18 |
+| ALB (dedicated; ~$0 incremental if shared with another service) | ~$20 | ~$20 |
+| KMS (≈5 keys) + Secrets Manager | ~$7 | ~$7 |
+| CloudWatch logs/alarms | ~$6 | ~$3 |
+| **Total** | **≈ $190–260** | **≈ $45–70** (≈ $30–50 if tasks scaled to zero when idle) |
+Local/automated tests: $0. Phase 2 adds telemetry on Fargate + NLB (~$55–90) and any Tesla API fees (**unknown; confirm in Tesla terms**). Phase 3 live KVS WebRTC is low per session (signaling, TURN minutes, optional ingest). Cost controls: per-agency SMS/storage caps, per-participant caps, cost widgets in the admin dashboard.
 
-### 17.2 Estimated monthly cost (rough; verify with AWS Pricing Calculator)
-
-**Pilot scenario (assumptions):** 1 agency, 2,000 enrolled participants, 30 requests/month, ~150 SMS recipients/request → ~4,500 SMS; ~270 uploads/month averaging 300 MB → ~80 GB ingested; 90-day agency retention → ~240 GB stored; no live video.
-
-| Item | Estimate/month |
-|---|---|
-| SMS (≈ $0.011/segment all-in) | ~$50 |
-| 10DLC campaign / sender recurring fees (one-time vetting extra) | ~$10 |
-| Malware scan (GuardDuty, ~$0.60/GB) | ~$50 (ClamAV alternative: ~$5) |
-| S3 storage + requests | ~$6 |
-| DynamoDB on-demand | ~$5 |
-| Lambda + API Gateway | ~$5 |
-| CloudFront | ~$5 |
-| WAF web ACL + rules | ~$12 |
-| Cognito (within free tier at this scale; do **not** enable paid advanced-security tier without review) | ~$0 |
-| KMS + Secrets Manager | ~$3 |
-| Portal hosting: shared task $0 / dedicated Fargate service (2 small tasks) | $0 / ~$35 |
-| **Total** | **~$150–$200** |
-
-Directional increments (not committed): Phase 2 telemetry server on Fargate with NLB ~$55–90, plus any Tesla API usage fees (**unknown — must confirm in Tesla's terms**); Phase 3 live KVS WebRTC is low per-session (signaling + TURN minutes + optional stream ingest/storage), typically single-digit dollars per 100 session-hours, plus more Lambda/WAF traffic.
-
-Cost controls: per-agency monthly SMS cap, per-participant weekly request cap, upload size caps, S3 lifecycle to IA/Glacier per retention, admin dashboard showing SMS/storage/streaming cost (directive §23).
+### 17.3 Pre-deployment verification list (not yet done)
+GuardDuty Malware Protection: availability, org/SCP interaction (Org management account), object-size and archive limits vs our caps, KMS compatibility, versioned/multipart behavior, event schema, scan latency for multi-GB files, quotas, price. Cognito: tier for passkeys and pre-token V2, WAF association, pricing. S3 conditional writes with presigned multipart. SMS: identity/config-set/opt-out IAM resource types. DNS: zone ownership for `nexcortiq.us`. Run `infra-template-size-check.sh`, `sam validate --lint` per template, IAM scripts.
 
 ---
 
-## 18. Security and privacy assessment
+## 18. Privacy and security threat model
 
-### 18.1 Threats and mitigations
+| # | Threat | Mitigation |
+|---|---|---|
+| T1 | Unauthorized vehicle tracking | Latest point only, 2 h TTL, no history, request-triggered matching only, counts only to agencies, audited reads |
+| T2 | Unrestricted camera access | Registry + enforcement wrapper + approval records; incident- and media-type consent; interior cameras unrepresentable |
+| T3 | Cross-agency exposure | `AGENCY#` keys, IAM separation, per-request pseudonymous participant refs, per-agency sweepers |
+| T4 | Participant PII leak to agencies | Agency roles lack table and KMS access; field-level encryption; no directory API; minimal post-accept disclosure |
+| T5 | Request impersonation / phishing | Verified agency name, session-bound links, short TTL, "report suspicious request", no incident details in SMS |
+| T6 | Link replay/forwarding | Hash-only token, recipient binding, session or OTP step-up, conditional transitions |
+| T7 | Registration abuse / enumeration / credential stuffing | WAF rate + Bot Control/CAPTCHA, pre-sign-up checks, generic errors, step-up, suspension |
+| T8 | Account takeover leading to camera sharing | Step-up for linking/location/live, session epoch, email notification on sensitive changes |
+| T9 | Cookie/subdomain attacks | Host-only `__Host-` cookies, no shared domain cookies, strict CSP, HSTS, no dangling DNS (records created only via approved IaC) |
+| T10 | Malicious upload (malware, polyglot, zip bomb, oversize) | Allow-lists, quarantine pipeline, GuardDuty, post-scan signature/codec validation in no-egress sandbox, caps |
+| T11 | Scan bypass: tag spoofing, version swap (TOCTOU), unscanned object served | Tag-write denied to participants, version/etag binding, double check (event + tag), IAM tag conditions, evidence promotion only from verified version, presign gated on `AVAILABLE` + tag |
+| T12 | Scan outage or silent failure | Missing result = unsafe, sweepers to `SCAN_FAILED`, alarms, dead-letter queues |
+| T13 | Flag drift / tampering / unsafe enablement | Strict parsing, layered gate, deploy-time flag check, drift alarm, platform audit, approval record independent of flag |
+| T14 | Kill switch failure | ≤5 s cache, evaluated on every request/heartbeat/presign, stream-driven fan-out, staging drills |
+| T15 | SMS pumping / toll fraud / spam / TCPA | Verified numbers, per-participant/agency/platform caps, US-only destinations, fail-closed opt-out, dedicated list, no fallback sender |
+| T16 | Confused deputy across the bridge | Every XB op re-authorizes participant, request, recipient, consent, flags; IDs from tokens/records, not input |
+| T17 | Surveillance outside incidents | Dispatcher authorization, eligibility rules, sensitive-incident default exclusions, request expiry, rate limits, abuse review |
+| T18 | Retaliation / safety (DV, covert ops) | Default-exclude nature codes/categories (`domestic_disturbance` etc.), supervisor-approved exceptions with reason, audit |
+| T19 | Bystander/minor/cabin-audio privacy | Audio detection and warnings, dispatcher player muted by default, legal review (C17), retention + legal hold |
+| T20 | Participant safety | "Respond only when safely parked. Do not approach." No location/travel prompts |
+| T21 | AI/CJIS fence | No AI analysis of Vehicle Connect media in Phase 1; later requires `AI_FEATURE_AUTHORIZED` / `CJIS_AI_AUTHORIZED` |
+| T22 | Approval-record forgery | Dual control, `rcsuperadmin` only, agreement hash, audited, expiry |
 
-| Threat | Mitigation |
-|---|---|
-| Unauthorized vehicle tracking | Short-TTL last-point only; no history; no continuous tracking; matching only on authorized request; agency never queries the index; audited counts |
-| Unrestricted camera access | Capability registry + enforcement wrapper; incident- and media-type-specific consent; interior cameras unrepresentable |
-| Cross-agency exposure | `AGENCY#` keys; IAM separation; token resolver returns minimal data |
-| Request impersonation / phishing | Verified agency name on page, signed-in/step-up requirement, link from enrolled phone only, short TTL, "Report suspicious request", safety-first copy; SMS never includes sensitive incident detail |
-| Replay / link forwarding | Hash-only token, single recipient, participant session or OTP binding, conditional-write transitions, TTL |
-| Credential leakage | Manufacturer tokens in Secrets Manager/KMS only; no secrets in env/files; no JWT/PII/CAD in logs |
-| Unauthorized downloads | Private bucket; short-lived presigned GET minted after authz; grants re-verified; playback audited |
-| Surveillance outside incidents | No standing access; requests expire; kill switch; rate limits; periodic abuse review; agency exclusions |
-| Malicious uploads | Allow-lists, size caps, quarantine, scan, no execution of media server-side beyond scan/derive |
-| Retaliation / safety (DV, covert ops) | Default-exclude nature codes and categories (`domestic_disturbance`, DV, covert, protected locations); exceptions need supervisor/agencyadmin + reason + audit |
-| SMS abuse / TCPA | Double opt-in, STOP, quiet-hours and frequency caps, per-agency caps, fail-closed opt-out |
-| Participant safety | Copy: "Respond only when safely parked. Do not approach." No navigation toward incident; no incident location in notification |
-| AI/CJIS fence | **No AI analysis of Vehicle Connect media in Phase 1.** If added later it follows `AI_FEATURE_AUTHORIZED` and `CJIS_AI_AUTHORIZED` gating |
-
-### 18.2 CJIS posture
-Aligned controls only (encryption, RBAC, audit, MFA for agency users, retention, access monitoring). **Do not claim CJIS certification** or that commercial AWS "establishes compliance." A formal privacy/security threat assessment (with agency legal review) is a **pre-deployment gate**, tracked in the backlog.
-
-### 18.3 Open legal/policy items (cannot be settled by engineering)
-Participant terms and privacy notice; agency MOU template for request authority and retention; state wiretap/recording rules (video only, no audio from vehicle sources — recommend excluding audio entirely in Phase 1 uploads or stripping it); evidence handling and chain-of-custody language; handling of footage showing bystanders; data subject deletion vs. evidentiary retention; minors.
+CJIS posture: aligned controls only; **no certification claim**. Formal threat assessment and legal review (participant terms, privacy notice, agency MOU, wiretap/recording law, bystanders, minors, deletion vs. evidence retention) are pre-deployment gates.
 
 ---
 
 ## 19. Testing strategy
-
-- **Unit (Vitest):** state-machine tables; consent ledger reducer; eligibility evaluator (priority-alone never eligible, sensitive exclusions); matching (radius, freshness, accuracy, parked unknown, location-class filtering, simulated isolation); capability renderer; adapter enforcement wrapper (each failed check); source-class refinement (recorded ≠ live); token hashing/replay; Zod schemas; flags default-off.
-- **Authorization:** wrong role → 403; cross-agency → denied; participant token rejected on every agency route and vice versa; `rcitadmin` denied; `analyst/auditor` read-only; role-isolated dashboard sections; product-vertical users cannot reach PSAP routes (existing tests must stay green).
-- **Integration (existing `*.handler.integration.test.ts` style):** end-to-end dispatcher → matching → SMS (`SMS_MOCK`/simulator) → participant accept → upload → scan stub → dispatcher review → responder grant → playback → revoke → denied.
-- **Acceptance mapping:** each §28 criterion has a named test (see backlog item QA-1).
-- **Simulation harness:** synthetic fleet with all faults from §26 of the directive (offline, stale, moving, owner accept/decline, revoke mid-upload, stream interruption, incident termination, manufacturer outage); simulated entities carry `SIM#` keys and an `isSimulated` marker in every API response and UI badge.
-- **Security tests:** fuzz upload metadata, oversized/typed files, token brute-force rate limits, WAF rule tests in staging, IDOR checks on all `{id}` routes, log redaction test.
-- **Frontend:** component tests for request page states (expired, revoked, unsupported capability, declined), accessibility, mobile viewport, Lighthouse PWA check.
-- **Infra checks per rules:** `sam validate --lint` on each new nested template, `check-iam-novalue-resources.py`, `check-iam-managed-policy-sizes.py --headroom 512`, `infra-template-size-check.sh`.
-- **Regression guard:** existing suite (`npm run test`) must pass unchanged; flags default off so existing behavior is untouched.
+- **Unit (Vitest):** state machines (request, recipient, media session, **media security**), consent reducer, eligibility, matching, capability renderer, enforcement wrapper, flag gate matrix, source-class refinement, token hash/replay, Zod schemas, default-off flags.
+- **Auth:** wrong role ⇒ 403; cross-agency; participant JWT on every agency route and vice versa; `rcitadmin` denied; participant claims never become a role; step-up (`auth_time`) on each sensitive route; suspended/revoked/epoch-bumped sessions rejected; dashboards per role.
+- **Pool/gateway tests (staging):** issuer/client/audience/token-type/scope/expiry negative tests; WAF rate limit tests; pre-sign-up rules.
+- **Media:** `MalwareScanAdapter` simulated events (clean, threat, unsupported, failed, access-denied, missing/timeout, version mismatch, tag spoof, replayed event); signature/codec validation fixtures (valid mp4/mov/mkv, wrong extension, polyglot, truncated, audio-bearing); hash tests; upload replay/overwrite; large multipart; in staging, a real GuardDuty drill with the EICAR test string before enabling real uploads.
+- **IAM/static:** template parser asserts agency roles have no participant tables/PII key; boundary policy denies; `check-iam-novalue-resources.py`; `check-iam-managed-policy-sizes.py --headroom 512`; `sam validate --lint` per nested template; `infra-template-size-check.sh`.
+- **SMS:** simulator delivery/failure/expiry/STOP/HELP/opt-in; fail-closed when sender or opt-out lookup unavailable; no fallback to shared pool; duplicate/rate limit tests; proof Pre-Arrival SMS code paths unchanged.
+- **Portal:** cookie attributes, CSP headers, no `apps/web` imports, bundle contains no CAD/agency routes, PWA/Lighthouse, a11y, mobile viewport, request-page states.
+- **Integration (existing `*.handler.integration.test.ts` style) and E2E:** incident → eligibility → request → match → notify (simulator) → participant accept → upload → simulated scan → validate → dispatcher review → responder grant → playback → revoke → denied; kill-switch drill terminates active sessions within targets.
+- **Regression:** `npm run test` unchanged green; flags default off.
 
 ---
 
 ## 20. Manufacturer approval dependencies
-
-| Capability | Dependency | Phase | Blocks Phase 1? |
-|---|---|---|---|
-| Public portal, enrollment, consent, dispatcher UI, SMS workflow, manual upload, responder sharing, simulation | None external (SMS sender registration for real sends) | 1 | No (sender registration gates *real* SMS only) |
-| Tesla developer application | Tesla | 2 | No |
-| Written emergency-use authorization | Tesla (founder-led) | 2 | No — **hard gate for any Tesla emergency use** |
-| OAuth account linking | Tesla developer approval | 2 | No |
-| Vehicle GPS / parked status / Fleet Telemetry | Tesla emergency-use approval + supported interface | 2 | No |
-| Direct recorded footage retrieval | Officially supported interface (existence unverified) | 3 | No |
-| Live exterior streaming; multi-angle | Officially supported interface (existence unverified) | 3 | No |
-| Native app / touchscreen notifications | Tesla-approved channel | 3 | No |
-
-Founder action list (parallel track): Tesla developer registration, emergency-use written authorization request, confirmation of whether any camera interface is on Tesla's roadmap, API fee schedule.
+Unchanged from v1: Phase 1 has no external blockers except the SMS sender for **real** sends; Tesla developer approval, written emergency-use authorization, supported location/telemetry/recorded/live interfaces and native notifications gate Phases 2–3 and are recorded as approval records, not flags. Founder-led: Tesla registration and authorization, messaging registration.
 
 ---
 
-## 21. Implementation backlog
+## 21. Implementation backlog (sizes S ≤2d, M ≤5d, L ≤10d)
 
-Sizes: S ≤ 2d, M ≤ 5d, L ≤ 10d (single engineer). Phase 0 follow-ups come first.
-
-**Phase 0 follow-ups**
-- P0-F1 (S) Read add-on/monetization entitlement code; define `VEHICLE_CONNECT` entitlement and agency `config.vehicleConnect`.
-- P0-F2 (S) Read realtime/WebSocket stack for dispatcher live updates; decide push vs. polling for request status.
-- P0-F3 (S) Confirm DNS zone ownership for `nexcortiq.us` and `connect.` delegation; confirm WAF/CloudFront reuse.
-- P0-F4 (M) Privacy & security threat assessment + legal checklist (draft).
-- P0-F5 (S) Decisions in §22.
+**Phase 0 follow-ups:** P0-F1 (S) entitlement/add-on mechanism and `config.vehicleConnect`; P0-F2 (S) realtime push vs polling; P0-F3 (S) DNS zone ownership and CloudFront/WAF reuse; P0-F4 (M) written privacy/security assessment + legal checklist; P0-F5 (S) GuardDuty/Cognito/IAM verification list (§17.3); P0-F6 (S) resolve ADR-VC-007 items.
 
 **Phase 1 workstreams**
-1. **Foundations (L):** shared package `vehicle-connect` (types, Zod, state machines, authz, registry, token helpers); audit event types; default-off flags + tests; `.env.example`/env scripts.
-2. **Infra (L):** data-layer stack, app stack (`Include…=false`), participant Cognito pool + pre-token Lambda, WAF/CloudFront/Route53 (staging only), KMS, evidence bucket, quarantine + scan wiring, SQS, alarms; run all validation scripts.
-3. **Participant API (L):** profile, phone verification, vehicles, consent ledger, location report, request resolve/respond, withdraw/delete.
-4. **Adapter framework (M):** interface, enforcement wrapper, registry, Manual/Mock/Tesla-scaffold adapters.
-5. **Eligibility + matching (M):** eligibility evaluator, cell index, matcher, frequency caps.
-6. **Request engine (L):** state machines, create/preview/authorize/terminate, notification builder, SMS integration with fail-closed opt-out, expiry sweeper.
-7. **Media (L):** multipart upload, checksum, scan pipeline, review, retention/legal-hold fields, grants.
-8. **Dispatcher UI (L):** Vehicle Connect tab, composer, monitor, media review, share, map.
-9. **Responder UI + API (M).**
-10. **Portal (L):** full page set, PWA shell, request page; accessibility and mobile.
-11. **Admin (M):** metrics, flags, registry, entitlements, limits, kill switch.
-12. **Simulation (M):** seeded fleet + fault injectors + labeled UI.
-13. **QA (M):** E2E workflow, acceptance tests, security tests.
-14. **Docs (S):** Tesla prerequisites, runbooks, rollback, agency onboarding for Vehicle Connect.
+1. Foundations (L): shared package, gate resolver, strict flags, permissions/role matrix, audit event names, tests.
+2. Data + IAM stack (L): tables, KMS, boundary policy, roles, static IAM tests (`Include…="false"`).
+3. Participant identity (L): pool, client, triggers, authorizer, step-up, epoch, suspension/deletion.
+4. Participant API + Bridge (L).
+5. Adapters + registry + approval records (M).
+6. Eligibility + matching + caps (M).
+7. Request engine + notifier + `sendVehicleConnectSms` + simulator + dev inbox (L).
+8. Media ingestion (L): buckets, GuardDuty plan (staging), scan handler, validator container, promote, chain of custody, sweepers, simulated scan adapter.
+9. Agency API + dispatcher UI (L).
+10. Responder grants + UI (M).
+11. Portal app (L).
+12. Admin: flags, kill switches (+ drills), registry, limits, metrics (M).
+13. Retention/legal-hold/purge job (M) — **gate**.
+14. Simulation (M): fleet, faults, labeled UI, stage guard.
+15. QA/E2E/security (M).
+16. Docs/runbooks (S): Tesla prerequisites, rollback, agency onboarding, incident response.
 
-**Phase 2 / 3 / 4** — as in the directive; each starts only after the corresponding approval row in §20 is satisfied and recorded in the registry (`integrationApprovalDate`, `documentationRef`).
-
----
-
-## 22. Decisions needed from you
-
-1. **Participant identity:** approve creating a *new, separate* Cognito pool (recommended) vs. other options.
-2. **Portal topology:** separate `apps/vehicle-connect-web` (recommended) vs. host-routed route group inside `apps/web`.
-3. **Participant-tenancy exception:** accept §7.4 (participant tables are platform-scoped, not `agencyId`-keyed) as an explicit exception to the global DynamoDB rule.
-4. **Default-off flags:** confirm the Vehicle Connect exception to the "default ON" policy.
-5. **SMS sender:** authorize starting registration of a dedicated sender/campaign (not touching `+13198358230` or the existing 10DLC campaign).
-6. **Malware scanning:** GuardDuty (simpler) vs. ClamAV (cheaper, more ops).
-
----
-
-## 23. Deployment and rollback strategy
-
-**Deploy path:** engineering/staging only (`source scripts/env-api-staging.sh && bash scripts/deploy.sh staging`, isolated Dynamo, `app-staging.rapidcortex.us` and a staging host for the portal). Production (`DeploymentStage=dev` = live) is **not** touched without explicit written approval. `deploy.sh` blocks staging/prod from `/Volumes/*`, so deployment must run from an internal-drive clone with `SAM_BUILD_DIR` on the internal drive.
-
-**Order:** data stack → app stack (flag stack on, all runtime flags off) → portal → enable `SIMULATION` in staging → enable features progressively (portal → manual upload → SMS to allow-listed test numbers → dispatcher UI → responder sharing).
-
-**Rollback levers (fast → slow):**
-1. DynamoDB-backed **kill switch** (seconds): blocks new requests, terminates active media sessions, hides participant request pages.
-2. Runtime flags back to false (minutes).
-3. Parent parameter `IncludeVehicleConnectNestedStack=false` (removes Lambdas/routes; **tables, buckets, user pool retained** via `DeletionPolicy: Retain`).
-4. No destructive migrations in Phase 1 (all new tables). Retained resources require `Existing*` parameter workaround on re-create (known AlreadyExists pattern).
-
-**Existing functionality protection:** new stacks only; no edits to existing tables/pools/policies; default-off flags; `VisionHttpFunction` router change is additive and flag-gated; full existing test suite must pass before merge; no changes to Pre-Arrival SMS, Pinpoint number, 10DLC, or CAD write-back.
+### Go-live gates (nothing below happens without them)
+| Gate | Required before |
+|---|---|
+| G-STAGE | Any deployment: explicit approval; staging only; internal-drive deploy |
+| G-DNS | Any DNS/ACM record: explicit approval + zone ownership verified |
+| G-MEDIA | Real participant uploads: GuardDuty deployed, EICAR drill passed, validation controls, retention/legal-hold job (C14) |
+| G-SMS | Real SMS: founder-registered sender/campaign configured, STOP/HELP verified, fail-closed tests |
+| G-LEGAL | Any agency pilot: threat assessment, terms/privacy, MOU, audio/bystander policy |
+| G-TESLA | Any Tesla emergency workflow: founder-confirmed written authorization + verified interfaces + dual-control approval record |
+| G-PROD | Production stages: flag-check script, authorization reference, kill-switch drill |
 
 ---
 
-## 24. Phase 1 acceptance criteria traceability
-
-| §28 criterion | Primary components | Test |
-|---|---|---|
-| Register without native app | Portal, participant pool | E2E-1 |
-| Manual vehicle enrollment | Participant API, ManualVehicleAdapter | UT/E2E-1 |
-| Simulated CAD incident initiates authorized request | Eligibility, request engine | E2E-2 |
-| Eligible simulated/independent participants identified | Matcher, cell index | UT-match, E2E-2 |
-| Secure test notification | SMS mock/simulator, token flow | E2E-2 |
-| Accept or decline | Respond API, state machine | E2E-3 |
-| Upload authorized footage | Multipart, scan stub | E2E-3 |
-| Dispatcher reviews footage | Media review, CLEAN gate | E2E-4 |
-| Share with assigned responders | Grants, responder authz | E2E-5 |
-| Unauthorized users cannot access | Authz suite | AUTHZ-* |
-| Expired requests unusable | Expiry sweeper + guard | UT-state, E2E-6 |
-| Revoked permissions terminate access | Consent revoke cascade | E2E-7 |
-| All significant actions audited | Audit event matrix | UT-audit |
-| Unsupported capabilities disabled | Registry + wrapper | UT-registry |
-| Existing functionality unaffected | Flags default off, additive changes | Regression suite |
+## 22. Open decisions and conflicts
+*(Historical — all items below are now decided in ADR-VC-007.)* All six requested decisions are applied. **New items needing your decision** (full detail in [ADR-VC-007](./adr/ADR-VC-007-proposed-additional-policy-exceptions.md)):
+1. **C1** Hostname/stage: `connect-dev` vs `connect-staging` (repo `dev` = live production).
+2. **C2** Dedicated, more-specific agency route/Lambda instead of changing `VisionHttpFunction`.
+3. **C3** Own IAM roles instead of managed-policy shards.
+4. **C4** Platform audit table because `AuditRepository` is agency-scoped.
+5. **C11** Entitlement mechanism (after P0-F1).
+6. **C16** One or two SMS registrations (notifications vs phone verification).
+7. **C17** Cabin-audio policy (legal).
+8. Evidence bucket Object Lock (Governance) — adopt or not.
+Informational: C5–C10, C12–C15 (documentation updates, gates, awareness).
 
 ---
 
-*Prepared for review. No production resources, secrets, or manufacturer integrations have been created or activated.*
+## 23. Deployment and rollback
+**Path:** staging only (`source scripts/env-api-staging.sh && bash scripts/deploy.sh staging`; portal via `scripts/deploy-vehicle-connect.sh staging`). `deploy.sh` blocks `/Volumes/*` for staging/prod, so deployment runs from an internal-drive clone with `SAM_BUILD_DIR` on the internal drive. Never stage `dev` (live) without approval; no DNS/ACM/production resources without approval (G-DNS, G-STAGE).
+**Order:** data+IAM stack → participant pool → app stack (`Include…=true` in staging; all flags false) → media pipeline (simulated scan adapter first) → portal → simulation on staging → enable features one gate at a time.
+**Rollback (fast → slow):** (1) global/manufacturer/agency **kill switch** — seconds, terminates sessions; (2) flags to false; (3) portal: previous ECS task definition or disable CloudFront distribution — independent of the API; (4) `IncludeVehicleConnectNestedStack="false"` removes functions/routes, retaining tables, buckets, keys and user pool (`DeletionPolicy: Retain`; re-creation needs the `Existing*` parameter pattern); (5) GuardDuty protection plan disabled only with uploads already blocked.
+**Protection of existing functionality:** new stacks only; no edits to existing pool, tables, SMS number/campaign, CAD, media buckets, or `VisionHttpFunction` (subject to C2); flags default off; no Lambda env changes on existing functions; full existing test suite green before merge.
+
+## 24. Phase 1 acceptance traceability
+Register without native app → portal + pool (E2E-1). Manual enrollment (E2E-1). Simulated incident → authorized request (E2E-2). Eligible participants identified (match tests). Secure test notification via simulator/dev inbox (E2E-2). Accept/decline (E2E-3). Upload authorized footage → simulated scan → available (E2E-3/MEDIA-*). Dispatcher review only when `AVAILABLE` (E2E-4). Responder share (E2E-5). Unauthorized access denied (AUTHZ-*, MEDIA-tag tests). Expired request unusable (E2E-6). Revocation ends future access (E2E-7). All actions audited (audit matrix test). Unsupported capabilities disabled (registry/gate tests). Existing functionality unaffected (regression suite, static IAM tests).
+
+## 25. Phase 1 delta (v3)
+
+### 25.1 Naming and environments
+Product name: **NexCort Vehicle Connect**, a module of **iQ Vision**. Hosts: `connect.nexcortiq.us` (production), `connect-staging.nexcortiq.us` (staging); `connect-dev.nexcortiq.us` is forbidden; `DeploymentStage=dev` is live production. Staging has independent config, participant pool, tables, buckets and secrets, simulated incidents/vehicles, mock notifications and synthetic media; **production data is never copied to staging**. The Phase 1 template accepts `DeploymentStage=staging` only.
+
+### 25.2 Cost correction and classification
+GuardDuty Malware Protection for S3 is **$0.09/GB scanned + $0.215 per 1,000 objects**, not ~$0.60/GB. For the pilot assumption (≈80 GB, ≈270 objects/month): 80 × 0.09 + 0.27 × 0.215 ≈ **$7.26/month** (was ≈$48). Verify against the current AWS price list before approval. The Phase 1 template uses SSE-S3 rather than five KMS keys (≈$5/month saved; KMS can be added later per bucket without changing the application). Phase 1 has **no persistent telemetry infrastructure** and the plan avoids always-on compute: the participant portal is a static PWA (S3 + CloudFront) rather than ECS + ALB unless a server-rendered requirement is approved.
+
+| Category | Items | Production pilot (est.) | Staging (est.) |
+|---|---|---|---|
+| **Fixed** (accrue while idle) | WAF ACL/rules on the CloudFront distribution, Secrets Manager secrets, CloudWatch alarms, Route 53 zone (existing) | ≈ $18–28 | ≈ $8–12 |
+| **Usage** | API Gateway, Lambda, DynamoDB on-demand, EventBridge, CloudFront requests, S3 requests | ≈ $20–25 | ≈ $1–3 |
+| **Per-participant** | Cognito (free tier ≤10k MAU), verification email (SES ≈ $0.10/1,000), push | ≈ $1–3 | $0 |
+| **Per-agency** | Evidence storage (240 GB ≈ $5.5), entitlement/limits, alarms | ≈ $6 | ≈ $0.1 |
+| **Video processing** | GuardDuty scan (≈ $7.26), validation compute (hash + ffprobe, ≈ $4), versions/Object Lock overhead | ≈ $11–14 | ≈ $0.5 |
+| **Messaging** | Provider-dependent. PWA push/email ≈ $0. SMS: toll-free ≈ $50 for ≈4,500 messages at ≈$0.011 all-in; **short-code leasing is a large fixed monthly cost (verify)**; none of this is enabled | $0 today; ≈ $50+ if SMS is approved | $0 (mock) |
+| **Future manufacturer API** | Tesla fees unknown; Phase 2 telemetry (ECS + NLB ≈ $55–90) | $0 in Phase 1 | $0 |
+| **Total (static portal, PWA/email only)** | | **≈ $60–90** | **≈ $10–16** |
+| **Total (static portal + SMS on toll-free)** | | **≈ $110–140** | ≈ $10–16 |
+| *Prior estimate (ECS + ALB + KMS + 10DLC)* | | *≈ $190–260* | *≈ $45–70* |
+
+These are order-of-magnitude estimates from public price points, not quotes. If the portal becomes ECS/ALB, add ≈ $56 production and ≈ $38 staging.
+
+### 25.3 Backlog status after Phase 1
+| Workstream (§21) | Status |
+|---|---|
+| 1 Foundations (shared domain, gate resolver, strict flags, audit names) | **Done** (`packages/shared/src/vehicle-connect/platform`). `packages/security` permission/role-matrix additions **not done** (agency handler takes an injected `canUseVision`). |
+| 2 Data + IAM stack | **Defined, not deployed** (`infra/nested/stack-app-sam-vehicle-connect.yaml`); not wired into `template.yaml`; changeset awaiting approval. |
+| 3 Participant identity | Architecture + dedicated pool/client/authorizer **defined**; participant token verification **done**; pre-token triggers, step-up, suspension/deletion **not done**. |
+| 4 Participant API + Bridge | Consent and media-declaration routes **done**; registration, enrollment, request accept/decline, Bridge **not done**. |
+| 5 Adapters + registry + approvals | **Done** (framework, enforcement wrapper, mock adapter, disabled Tesla adapter, registry, dual-control approval schema). |
+| 6 Eligibility + matching + caps | Simulated matching + entitlement limits **done**; production matching against DynamoDB **not done**. |
+| 7 Request engine + notifier | Notifier, STOP/HELP/START, mock provider **done**; real provider **not implemented (by design)**; dev inbox UI **not done**. |
+| 8 Media ingestion | Post-scan validator, state machine, promotion **done** against ports; GuardDuty plan **defined**; EventBridge consumer, sandboxed inspector (ffprobe container), presigned multipart issuer **not done**. |
+| 9 Agency API + dispatcher UI | Agency API (status, simulated matches/requests) **done**; dispatcher UI **not done**. |
+| 10 Responder grants | **Not done** (gate and flag exist). |
+| 11 Portal | Owned by a parallel workstream; **not in this branch**. |
+| 12 Admin config | Flags/registry/entitlement logic **done**; admin endpoints/UI **not done**. |
+| 13 Retention/purge | **Done** against ports. Still required before real uploads: DynamoDB/S3 adapters, scheduled run, staging drill. |
+| 14 Simulation | Deterministic matching **done**; fleet/fault UI **not done**. |
+| 15 QA | Unit tests only; E2E/browser **not done**. |
+| 16 Docs | ADR-VC-007/008, this section. |
+
+### 25.4 Go-live gates (all seven unchanged)
+G-STAGE, G-DNS, G-MEDIA, G-SMS, G-LEGAL, G-TESLA, G-PROD. Additions to G-MEDIA: purge service wired to DynamoDB/S3 and exercised in staging, Object Lock validation in a throwaway staging bucket, EICAR drill. Additions to G-SMS: written provider acceptance of the use case ([ADR-VC-008](./adr/ADR-VC-008-participant-messaging-registration-options.md)).
+
+---
+*Prepared for review. No production resources, DNS records, secrets, SMS sends or manufacturer integrations have been created or activated.*
