@@ -1,0 +1,247 @@
+# NexCort iQ Vehicle Connect — CloudFront + WAFv2 Portal Edge Configuration (`ADR-VC-002`)
+#
+# Prepares the Phase 1 dynamic edge upgrade for `connect.nexcortiq.us` (or `connect-staging.nexcortiq.us`)
+# serving `apps/vehicle-connect` while preserving:
+#   1. WAF Priority-0 explicit ALLOW on `GET`/`HEAD` for
+#        `/.well-known/appspecific/com.tesla.3p.public-key.pem`
+#      so AWS Managed Rules never false-positive block Tesla's partner-key verifier (`POST /api/1/partner_accounts`).
+#   2. `/api/*` behavior with `Managed-CachingDisabled` (`4135ea2d-6df8-44a3-9df3-4b5a84be39ad`) and
+#      `Managed-AllViewerExceptHostHeader` (`b689b0a8-53d0-40ab-baf2-68738e2966ac`) so OAuth callback
+#      query parameters (`code`, `state`, `error`) and `__Host-vc_*` cookies reach `apps/vehicle-connect`
+#      untouched and uncached.
+#   3. Strict response headers (`Referrer-Policy: no-referrer`, HSTS, `X-Frame-Options: DENY`,
+#      CSP allowing `form-action 'self' https://auth.tesla.com`).
+#
+# DO NOT DEPLOY WITHOUT EXPLICIT APPROVAL.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: NexCort iQ Vehicle Connect portal CloudFront + WAFv2 edge stack (ADR-VC-002)
+
+Parameters:
+  StageLabel:
+    Type: String
+    Default: staging
+    AllowedValues: [staging, prod]
+    Description: Edge environment label (staging -> connect-staging.nexcortiq.us, prod -> connect.nexcortiq.us).
+
+  DomainName:
+    Type: String
+    Default: connect-staging.nexcortiq.us
+    AllowedPattern: '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'
+    Description: Public hostname attached to CloudFront.
+
+  CertificateArn:
+    Type: String
+    AllowedPattern: '^arn:aws:acm:us-east-1:[0-9]{12}:certificate/[a-f0-9-]+$'
+    Description: ISSUED ACM certificate ARN in us-east-1 covering DomainName.
+
+  PortalOriginDomainName:
+    Type: String
+    AllowedPattern: '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'
+    Description: HTTPS origin hostname of the apps/vehicle-connect ALB / SSR service.
+
+  OriginCustomHeaderSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 24
+    Description: Shared origin-verification header value verified by the portal ALB listener rule.
+
+Resources:
+  VehicleConnectWebAcl:
+    Type: AWS::WAFv2::WebACL
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Sub rapid-cortex-vc-portal-waf-${StageLabel}
+      Scope: CLOUDFRONT
+      DefaultAction:
+        Allow: {}
+      VisibilityConfig:
+        CloudWatchMetricsEnabled: true
+        MetricName: !Sub RapidCortexVcPortalWaf-${StageLabel}
+        SampledRequestsEnabled: true
+      Rules:
+        - Name: AllowTeslaPublicKeyWellKnown
+          Priority: 0
+          Action:
+            Allow: {}
+          Statement:
+            AndStatement:
+              Statements:
+                - ByteMatchStatement:
+                    FieldToMatch:
+                      UriPath: {}
+                    PositionalConstraint: EXACTLY
+                    SearchString: /.well-known/appspecific/com.tesla.3p.public-key.pem
+                    TextTransformations:
+                      - Priority: 0
+                        Type: NONE
+                - OrStatement:
+                    Statements:
+                      - ByteMatchStatement:
+                          FieldToMatch:
+                            Method: {}
+                          PositionalConstraint: EXACTLY
+                          SearchString: get
+                          TextTransformations:
+                            - Priority: 0
+                              Type: LOWERCASE
+                      - ByteMatchStatement:
+                          FieldToMatch:
+                            Method: {}
+                          PositionalConstraint: EXACTLY
+                          SearchString: head
+                          TextTransformations:
+                            - Priority: 0
+                              Type: LOWERCASE
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: AllowTeslaPublicKeyWellKnown
+            SampledRequestsEnabled: true
+
+        - Name: RateLimitTeslaOAuthEndpoints
+          Priority: 1
+          Action:
+            Block: {}
+          Statement:
+            RateBasedStatement:
+              AggregateKeyType: IP
+              Limit: 100
+              EvaluationWindowSec: 300
+              ScopeDownStatement:
+                ByteMatchStatement:
+                  FieldToMatch:
+                    UriPath: {}
+                  PositionalConstraint: STARTS_WITH
+                  SearchString: /api/auth/tesla/
+                  TextTransformations:
+                    - Priority: 0
+                      Type: LOWERCASE
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: RateLimitTeslaOAuthEndpoints
+            SampledRequestsEnabled: true
+
+        - Name: AWSManagedRulesCommonRuleSet
+          Priority: 2
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesCommonRuleSet
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: VcCommonRuleSet
+            SampledRequestsEnabled: true
+
+        - Name: AWSManagedRulesKnownBadInputsRuleSet
+          Priority: 3
+          OverrideAction:
+            None: {}
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesKnownBadInputsRuleSet
+          VisibilityConfig:
+            CloudWatchMetricsEnabled: true
+            MetricName: VcKnownBadInputs
+            SampledRequestsEnabled: true
+
+  PortalSecurityHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub rapid-cortex-vc-portal-headers-${StageLabel}
+        Comment: Strict security headers for NexCort iQ Vehicle Connect portal (ADR-VC-002)
+        SecurityHeadersConfig:
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 63072000
+            IncludeSubdomains: true
+            Preload: true
+            Override: true
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: DENY
+            Override: true
+          ReferrerPolicy:
+            ReferrerPolicy: no-referrer
+            Override: true
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; form-action 'self' https://auth.tesla.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+            Override: true
+        CustomHeadersConfig:
+          Items:
+            - { Header: Permissions-Policy, Value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()", Override: true }
+            - { Header: X-Robots-Tag, Value: "noindex, nofollow", Override: true }
+
+  PortalDistribution:
+    Type: AWS::CloudFront::Distribution
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub NexCort iQ Vehicle Connect Portal (${DomainName})
+        Aliases:
+          - !Ref DomainName
+        WebACLId: !GetAtt VehicleConnectWebAcl.Arn
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        ViewerCertificate:
+          AcmCertificateArn: !Ref CertificateArn
+          SslSupportMethod: sni-only
+          MinimumProtocolVersion: TLSv1.2_2021
+        Origins:
+          - Id: VehicleConnectPortalOrigin
+            DomainName: !Ref PortalOriginDomainName
+            OriginCustomHeaders:
+              - HeaderName: x-vc-origin-verify
+                HeaderValue: !Ref OriginCustomHeaderSecret
+            CustomOriginConfig:
+              HTTPSPort: 443
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+        CacheBehaviors:
+          # OAuth callback (`/api/auth/tesla/callback`) and start (`/api/auth/tesla/start`) MUST NOT cache
+          # and MUST forward query strings (`code`, `state`, `error`) and `__Host-vc_*` cookies.
+          - PathPattern: /api/*
+            TargetOriginId: VehicleConnectPortalOrigin
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
+            ResponseHeadersPolicyId: !Ref PortalSecurityHeadersPolicy
+          # Tesla public-key endpoint (`GET`/`HEAD` only, short 5-minute edge TTL).
+          - PathPattern: /.well-known/appspecific/com.tesla.3p.public-key.pem
+            TargetOriginId: VehicleConnectPortalOrigin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
+            ResponseHeadersPolicyId: !Ref PortalSecurityHeadersPolicy
+        DefaultCacheBehavior:
+          TargetOriginId: VehicleConnectPortalOrigin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Dynamic SSR pages (`no-store` for auth state)
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+          ResponseHeadersPolicyId: !Ref PortalSecurityHeadersPolicy
+      Tags:
+        - { Key: Project, Value: nexcortiq-vehicle-connect }
+
+Outputs:
+  PortalDistributionId:
+    Value: !Ref PortalDistribution
+  PortalDistributionDomainName:
+    Value: !GetAtt PortalDistribution.DomainName
+  PortalWebAclArn:
+    Value: !GetAtt VehicleConnectWebAcl.Arn

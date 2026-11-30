@@ -1,0 +1,26 @@
+{
+  "name": "rapid-cortex-vehicle-connect",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone public Vehicle Connect participant portal (connect.nexcortiq.us) — ADR-VC-002",
+  "scripts": {
+    "dev": "next dev -p 3005 --webpack",
+    "build": "next build --webpack",
+    "start": "next start -p 3005",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "next": "16.3.6",
+    "rapid-cortex-shared": "1.0.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5.7.2"
+  }
+}

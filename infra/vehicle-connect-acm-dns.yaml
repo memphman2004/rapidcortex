@@ -1,0 +1,125 @@
+# NexCort iQ Vehicle Connect — Dedicated ACM SSL Certificate & Staging DNS Preparation
+#
+# Relationship to `infra/vehicle-connect-domain.yaml`:
+#   - Production `connect.nexcortiq.us` A/AAAA records and CloudFront bootstrap ALREADY exist in
+#     stack `rapid-cortex-vehicle-connect-domain` (HostedZoneId `Z00184302UHOEJFOK6AEN`, currently
+#     presenting the ISSUED `*.nexcortiq.us` wildcard ACM cert in `us-east-1`).
+#   - This template prepares:
+#       1. A dedicated single-host (plus optional `connect-staging.nexcortiq.us` SAN) DNS-validated
+#          ACM certificate in `us-east-1` so `connect.nexcortiq.us` does not share a wildcard cert
+#          with marketing (`www.nexcortiq.us`) once cut over.
+#       2. Optional Route 53 A/AAAA alias records for `connect-staging.nexcortiq.us` (disabled by
+#          default via `CreateStagingAliasRecords=false` per Gate `G-DNS`).
+#
+# DO NOT DEPLOY WITHOUT EXPLICIT APPROVAL. Stack name must start with `rapid-cortex-*`.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: NexCort iQ Vehicle Connect dedicated ACM SSL certificate (us-east-1) and optional staging Route 53 alias records
+
+Parameters:
+  DomainName:
+    Type: String
+    Default: connect.nexcortiq.us
+    AllowedPattern: '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'
+    Description: Primary Vehicle Connect production hostname (Tesla Allowed Origin & partner domain).
+
+  StagingDomainName:
+    Type: String
+    Default: connect-staging.nexcortiq.us
+    AllowedPattern: '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'
+    Description: Engineering staging hostname (ADR-VC-007 C1 — never connect-dev because dev is live prod).
+
+  IncludeStagingSan:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Include connect-staging.nexcortiq.us as a Subject Alternative Name on the certificate.
+
+  HostedZoneId:
+    Type: String
+    Default: Z00184302UHOEJFOK6AEN
+    AllowedPattern: '^Z[A-Z0-9]+$'
+    Description: Public Route 53 Hosted Zone ID for nexcortiq.us in AWS Account 158961537080.
+
+  CreateStagingAliasRecords:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Gate G-DNS — keep false until staging CloudFront distribution is provisioned and approved.
+
+  StagingCloudFrontDomainName:
+    Type: String
+    Default: ""
+    Description: CloudFront distribution domain name (e.g., d111111abcdef8.cloudfront.net) when CreateStagingAliasRecords=true.
+
+Conditions:
+  HasStagingSan: !Equals [!Ref IncludeStagingSan, "true"]
+  ShouldCreateStagingAliases: !And
+    - !Equals [!Ref CreateStagingAliasRecords, "true"]
+    - !Not [!Equals [!Ref StagingCloudFrontDomainName, ""]]
+
+Resources:
+  VehicleConnectCertificate:
+    Type: AWS::CertificateManager::Certificate
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      DomainName: !Ref DomainName
+      SubjectAlternativeNames: !If
+        - HasStagingSan
+        - [!Ref StagingDomainName]
+        - !Ref AWS::NoValue
+      ValidationMethod: DNS
+      DomainValidationOptions: !If
+        - HasStagingSan
+        - - DomainName: !Ref DomainName
+            HostedZoneId: !Ref HostedZoneId
+          - DomainName: !Ref StagingDomainName
+            HostedZoneId: !Ref HostedZoneId
+        - - DomainName: !Ref DomainName
+            HostedZoneId: !Ref HostedZoneId
+      KeyAlgorithm: EC_prime256v1
+      Tags:
+        - { Key: Project, Value: nexcortiq-vehicle-connect }
+        - { Key: ManagedBy, Value: cloudformation }
+
+  StagingDnsA:
+    Type: AWS::Route53::RecordSet
+    Condition: ShouldCreateStagingAliases
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub ${StagingDomainName}.
+      Type: A
+      AliasTarget:
+        DNSName: !Ref StagingCloudFrontDomainName
+        HostedZoneId: Z2FDTNDATAQYW2
+        EvaluateTargetHealth: false
+
+  StagingDnsAAAA:
+    Type: AWS::Route53::RecordSet
+    Condition: ShouldCreateStagingAliases
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub ${StagingDomainName}.
+      Type: AAAA
+      AliasTarget:
+        DNSName: !Ref StagingCloudFrontDomainName
+        HostedZoneId: Z2FDTNDATAQYW2
+        EvaluateTargetHealth: false
+
+Outputs:
+  VehicleConnectCertificateArn:
+    Description: Dedicated ACM Certificate ARN in us-east-1 for connect.nexcortiq.us
+    Value: !Ref VehicleConnectCertificate
+  PrimaryAllowedOrigin:
+    Description: Tesla Developer Portal Allowed Origin
+    Value: !Sub https://${DomainName}
+  PrimaryOAuthRedirectUri:
+    Description: Tesla Developer Portal OAuth Redirect URI
+    Value: !Sub https://${DomainName}/api/auth/tesla/callback
+  PrimaryPublicKeyEndpoint:
+    Description: Tesla Fleet API required third-party public key URL
+    Value: !Sub https://${DomainName}/.well-known/appspecific/com.tesla.3p.public-key.pem

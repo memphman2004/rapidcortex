@@ -172,6 +172,11 @@
       "types": "./dist/guest-assist/token.d.ts",
       "import": "./dist/guest-assist/token.js",
       "require": "./dist/guest-assist/token.js"
+    },
+    "./vehicle-connect": {
+      "types": "./dist/vehicle-connect/index.d.ts",
+      "import": "./dist/vehicle-connect/index.js",
+      "require": "./dist/vehicle-connect/index.js"
     }
   },
   "scripts": {

@@ -1,0 +1,267 @@
+# NexCort iQ Vehicle Connect — Data Layer, KMS CMK & Secrets Preparation (`ADR-VC-003` + `ADR-VC-004`)
+#
+# Provisions (when authorized and wired into deployment):
+#   1. Dedicated KMS CMK (`VehicleConnectTokensKmsKey`, annual rotation enabled) for envelope
+#      encryption of Tesla refresh/access tokens, PKCE verifiers, and Vehicle Connect secrets.
+#   2. Secrets Manager containers (encrypted with `VehicleConnectTokensKmsKey`, initialized with
+#      explicit `UNINITIALIZED_*` sentinel JSON — never real credentials in templates):
+#        - `rapid-cortex/vehicle-connect/tesla-oauth-${DeploymentStage}`
+#        - `rapid-cortex/vehicle-connect/tesla-ec-keypair-${DeploymentStage}`
+#        - `rapid-cortex/vehicle-connect/bff-hmac-${DeploymentStage}`
+#   3. Platform-scoped DynamoDB tables (`ADR-VC-003` isolated from PSAP agency tables):
+#        - `rapid-cortex-vc-participants-${DeploymentStage}`
+#        - `rapid-cortex-vc-oauth-state-${DeploymentStage}`
+#        - `rapid-cortex-vc-registry-${DeploymentStage}`
+#        - `rapid-cortex-vc-participant-audit-${DeploymentStage}`
+#
+# Every stateful resource sets BOTH `DeletionPolicy: Retain` and `UpdateReplacePolicy: Retain`.
+# DO NOT DEPLOY WITHOUT EXPLICIT APPROVAL.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: NexCort iQ Vehicle Connect isolated KMS key, Secrets Manager containers, and DynamoDB tables (ADR-VC-003)
+
+Parameters:
+  AppName:
+    Type: String
+    Default: rapid-cortex
+  DeploymentStage:
+    Type: String
+    Default: staging
+    AllowedValues: [staging, dev, prod, pilot]
+    Description: Deployment stage (note in this repo dev = live production, staging = engineering).
+
+Resources:
+  VehicleConnectTokensKmsKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: !Sub ${AppName} Vehicle Connect OAuth token & EC private key encryption CMK (${DeploymentStage})
+      EnableKeyRotation: true
+      PendingWindowInDays: 30
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowAccountRootAdministration
+            Effect: Allow
+            Principal:
+              AWS: !Sub arn:aws:iam::${AWS::AccountId}:root
+            Action:
+              - kms:Create*
+              - kms:Describe*
+              - kms:Enable*
+              - kms:List*
+              - kms:Put*
+              - kms:Update*
+              - kms:Revoke*
+              - kms:Disable*
+              - kms:Get*
+              - kms:Delete*
+              - kms:TagResource
+              - kms:UntagResource
+              - kms:ScheduleKeyDeletion
+              - kms:CancelKeyDeletion
+              - kms:Encrypt
+              - kms:Decrypt
+              - kms:ReEncrypt*
+              - kms:GenerateDataKey*
+            Resource: "*"
+          - Sid: AllowSecretsManagerWithStageContext
+            Effect: Allow
+            Principal:
+              Service: secretsmanager.amazonaws.com
+            Action:
+              - kms:Encrypt
+              - kms:Decrypt
+              - kms:ReEncrypt*
+              - kms:GenerateDataKey*
+              - kms:DescribeKey
+            Resource: "*"
+            Condition:
+              StringEquals:
+                kms:CallerAccount: !Ref AWS::AccountId
+      Tags:
+        - { Key: Project, Value: nexcortiq-vehicle-connect }
+        - { Key: Stage, Value: !Ref DeploymentStage }
+
+  VehicleConnectTokensKmsAlias:
+    Type: AWS::KMS::Alias
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      AliasName: !Sub alias/${AppName}-vc-tokens-${DeploymentStage}
+      TargetKeyId: !Ref VehicleConnectTokensKmsKey
+
+  TeslaOAuthAppSecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Sub rapid-cortex/vehicle-connect/tesla-oauth-${DeploymentStage}
+      Description: !Sub Tesla Fleet API OAuth client_id & client_secret (${DeploymentStage}) — populate via CLI after registration
+      KmsKeyId: !Ref VehicleConnectTokensKmsKey
+      SecretString: |
+        {
+          "clientId": "UNINITIALIZED_TESLA_CLIENT_ID",
+          "clientSecret": "UNINITIALIZED_TESLA_CLIENT_SECRET",
+          "allowedOrigin": "https://connect.nexcortiq.us",
+          "redirectUri": "https://connect.nexcortiq.us/api/auth/tesla/callback",
+          "fleetApiBaseUrl": "https://fleet-api.prd.na.vn.cloud.tesla.com",
+          "publicKeyUrl": "https://connect.nexcortiq.us/.well-known/appspecific/com.tesla.3p.public-key.pem",
+          "partnerDomain": "connect.nexcortiq.us"
+        }
+      Tags:
+        - { Key: Project, Value: nexcortiq-vehicle-connect }
+
+  TeslaEcKeyPairSecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Sub rapid-cortex/vehicle-connect/tesla-ec-keypair-${DeploymentStage}
+      Description: !Sub Tesla Fleet API EC secp256r1 (prime256v1) key pair (${DeploymentStage}) — populate via scripts/bootstrap-tesla-fleet-keypair.sh when authorized
+      KmsKeyId: !Ref VehicleConnectTokensKmsKey
+      SecretString: |
+        {
+          "activeKid": "UNINITIALIZED_KEY_ID",
+          "curve": "prime256v1",
+          "publicKeyPem": "UNINITIALIZED_PUBLIC_KEY",
+          "privateKeyPem": "UNINITIALIZED_PRIVATE_KEY",
+          "createdAt": "1970-01-01T00:00:00.000Z"
+        }
+      Tags:
+        - { Key: Project, Value: nexcortiq-vehicle-connect }
+
+  VehicleConnectBffHmacSecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: !Sub rapid-cortex/vehicle-connect/bff-hmac-${DeploymentStage}
+      Description: !Sub Shared HMAC secret between apps/vehicle-connect BFF and internal Vehicle Connect API (${DeploymentStage})
+      KmsKeyId: !Ref VehicleConnectTokensKmsKey
+      GenerateSecretString:
+        SecretStringTemplate: '{"purpose":"vc-bff-hmac"}'
+        GenerateStringKey: hmacSecret
+        PasswordLength: 64
+        ExcludePunctuation: true
+      Tags:
+        - { Key: Project, Value: nexcortiq-vehicle-connect }
+
+  VcParticipantsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${AppName}-vc-participants-${DeploymentStage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+        - { AttributeName: gsi1pk, AttributeType: S }
+        - { AttributeName: gsi1sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - { AttributeName: gsi1pk, KeyType: HASH }
+            - { AttributeName: gsi1sk, KeyType: RANGE }
+          Projection:
+            ProjectionType: KEYS_ONLY
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+        KMSMasterKeyId: !Ref VehicleConnectTokensKmsKey
+      Tags:
+        - { Key: Project, Value: nexcortiq-vehicle-connect }
+        - { Key: DataClassification, Value: participant-pii-isolated }
+
+  VcOAuthStateTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${AppName}-vc-oauth-state-${DeploymentStage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+        KMSMasterKeyId: !Ref VehicleConnectTokensKmsKey
+      Tags:
+        - { Key: Project, Value: nexcortiq-vehicle-connect }
+
+  VcRegistryTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${AppName}-vc-registry-${DeploymentStage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+        KMSMasterKeyId: !Ref VehicleConnectTokensKmsKey
+      Tags:
+        - { Key: Project, Value: nexcortiq-vehicle-connect }
+
+  VcParticipantAuditTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${AppName}-vc-participant-audit-${DeploymentStage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+        KMSMasterKeyId: !Ref VehicleConnectTokensKmsKey
+      Tags:
+        - { Key: Project, Value: nexcortiq-vehicle-connect }
+
+Outputs:
+  VehicleConnectTokensKmsKeyArn:
+    Value: !GetAtt VehicleConnectTokensKmsKey.Arn
+  TeslaOAuthAppSecretArn:
+    Value: !Ref TeslaOAuthAppSecret
+  TeslaEcKeyPairSecretArn:
+    Value: !Ref TeslaEcKeyPairSecret
+  VehicleConnectBffHmacSecretArn:
+    Value: !Ref VehicleConnectBffHmacSecret
+  VcParticipantsTableName:
+    Value: !Ref VcParticipantsTable
+  VcOAuthStateTableName:
+    Value: !Ref VcOAuthStateTable
+  VcRegistryTableName:
+    Value: !Ref VcRegistryTable
+  VcParticipantAuditTableName:
+    Value: !Ref VcParticipantAuditTable

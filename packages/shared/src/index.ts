@@ -162,3 +162,5 @@ export * from "./contacts/index.js";
 export * from "./ai-gate/index.js";
 export * from "./comms-intel/index.js";
 export * from "./gis/index.js";
+export * from "./vehicle-connect/index.js";
+

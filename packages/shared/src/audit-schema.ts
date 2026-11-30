@@ -13,6 +13,11 @@ export {
   type GisAuditEventTypeName,
 } from "./gis/audit-events.js";
 
+export {
+  VEHICLE_CONNECT_AUDIT_EVENT_TYPES,
+  type VehicleConnectAuditEventTypeName,
+} from "./vehicle-connect/audit-events.js";
+
 /** Wyze Connect — consent-gated homeowner cameras. Merged into security AUDIT_EVENT_TYPES. */
 export const WYZE_AUDIT_EVENT_TYPES = {
   WYZE_HOMEOWNER_REGISTERED: "wyze.homeowner.registered",
