@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ADDON_CATALOG, type AddonDefinition } from "rapid-cortex-shared";
+import { ADDON_CATALOG, isAddonPurchasable, type AddonDefinition } from "rapid-cortex-shared";
 import { AgencyBillingSubnav } from "@/components/billing/agency-billing-subnav";
 import { CreateAgencyInvoiceModal } from "@/components/billing/create-agency-invoice-modal";
 import type { AgencyBillingSummary, UiLineItem } from "@/lib/rc-admin/agency-invoice-view";
@@ -61,6 +61,7 @@ function AddFeatureModal({
 
   const available = ADDON_CATALOG.filter((def) => {
     if (enabledIds.has(def.key)) return false;
+    if (!isAddonPurchasable(def)) return false;
     if (
       search &&
       !def.name.toLowerCase().includes(search.toLowerCase()) &&

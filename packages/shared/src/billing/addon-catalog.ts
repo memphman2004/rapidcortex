@@ -1526,6 +1526,21 @@ export const ADDON_CATALOG: AddonDefinition[] = [
     featureFlag: "rapid_vision",
   }),
   withLegacyIncludedInPlans({
+    key: "vision.vehicle_connect",
+    name: "NexCort Vehicle Connect",
+    category: "Vision & Cameras",
+    description:
+      "Voluntary connected-vehicle public safety network: participant-consented recorded and live camera sharing, agency matching, and responder sharing. Not yet available for purchase; default OFF.",
+    billingType: "monthly",
+    // Placeholder zeros: pricing is intentionally unset (pricingStatus "unpriced"). Never invoiced.
+    monthlyPrice: 0,
+    oneTimePrice: 0,
+    planAvailability: [],
+    featureFlag: "vehicle_connect",
+    purchasable: false,
+    pricingStatus: "unpriced",
+  }),
+  withLegacyIncludedInPlans({
     key: "connect.nest",
     name: "Nest Connect",
     category: "Vision & Cameras",
@@ -1667,4 +1682,9 @@ export function normalizePlanLabel(plan: string): CommercialPlanLabel | null {
 export function addonCatalogPriceCents(def: AddonDefinition): number {
   if (def.billingType === "one_time") return Math.round(def.oneTimePrice * 100);
   return Math.round(def.monthlyPrice * 100);
+}
+
+/** False for entries that are not yet purchasable (unpriced / not released). Default is purchasable. */
+export function isAddonPurchasable(def: AddonDefinition): boolean {
+  return def.purchasable !== false && def.pricingStatus !== "unpriced";
 }
