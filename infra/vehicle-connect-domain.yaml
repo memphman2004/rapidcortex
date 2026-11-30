@@ -1,7 +1,7 @@
 # NexCort iQ Vehicle Connect — public domain bootstrap (NON-OPERATIONAL).
 #
 # Scope (founder-authorized, limited): establish https://connect.nexcortiq.us with a publicly
-# trusted certificate, a static "Coming Soon" landing page, a reserved-but-disabled OAuth callback
+# trusted certificate, a static non-operational landing page, a reserved-but-disabled OAuth callback
 # route, and a hosting location for the manufacturer public key. Nothing here activates
 # registration, OAuth, manufacturer APIs, telemetry, SMS, or camera access.
 #
