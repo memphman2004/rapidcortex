@@ -36,3 +36,8 @@ h1 {
 p { margin: 0 0 0.75rem; color: #cbd5e1; }
 .soon { margin-top: 1.5rem; font-size: 1.15rem; font-weight: 600; color: #0ea5e9; }
 .corp { margin-top: 1.5rem; font-size: 0.85rem; color: #94a3b8; }
+.links { margin-top: 1.5rem; font-size: 0.85rem; color: #64748b; }
+.links a { color: #7dd3fc; text-decoration: none; }
+.links a:hover, .links a:focus { text-decoration: underline; }
+.links span { margin: 0 0.5rem; }
+.legal { margin: 1rem 0 0; font-size: 0.75rem; color: #64748b; }
