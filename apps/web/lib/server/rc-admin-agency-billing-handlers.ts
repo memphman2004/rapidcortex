@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import {
   ADDON_CATALOG,
+  isAddonPurchasable,
   type AddonDefinition,
   type AddonKey,
   type TenantAddonState,
@@ -599,7 +600,7 @@ export async function disableAddOnHandler(request: NextRequest, ctx: AddonRouteC
 }
 
 export function catalogAddOnRows(): FeatureAddOnRow[] {
-  return ADDON_CATALOG.map((def) => ({
+  return ADDON_CATALOG.filter((def) => isAddonPurchasable(def)).map((def) => ({
     id: def.key,
     name: def.name,
     category: def.category,

@@ -1,0 +1,917 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  NexCort Vehicle Connect (iQ Vision module) — STAGING-ONLY infrastructure definition (Phase 1).
+  NOT referenced by infra/template.yaml. NOT deployed. Submit the changeset for approval before applying.
+  Isolated from existing shards, VisionHttpFunction IAM, CAD and Pre-Arrival messaging.
+  Every operational flag is OFF; Tesla flags are pinned to "false" by AllowedValues.
+
+Parameters:
+  DeploymentStage:
+    Type: String
+    Default: staging
+    AllowedValues: [staging]
+    Description: >-
+      Phase 1 definition may ONLY be deployed to staging. DeploymentStage=dev is live production and is
+      deliberately not allowed here. A production definition requires a separate approved template/changeset.
+  AppName:
+    Type: String
+    Default: rapid-cortex
+  HttpApiId:
+    Type: String
+    Description: Existing stack-2 HttpApi (the one that serves ANY /api/vision/{proxy+}). Agency route only.
+  HttpApiJwtAuthorizerId:
+    Type: String
+    Description: REQUIRED. Existing AGENCY Cognito JWT authorizer id. No default so the agency route is never created unauthenticated.
+  ParticipantPortalOrigin:
+    Type: String
+    Default: https://connect-staging.nexcortiq.us
+    AllowedValues: [https://connect-staging.nexcortiq.us]
+    Description: Only CORS origin for the participant API. Any dev-named Vehicle Connect host is forbidden.
+  AgencyAddonTableName:
+    Type: String
+    Default: ""
+    Description: Existing tenant add-on/entitlement table (read-only GetItem). Empty = no access statement; handler fails closed.
+  AgencyAuditTableName:
+    Type: String
+    Default: ""
+    Description: Existing agency audit table (PutItem only) for correlation-id projections. Empty = no access statement.
+  NodeDepsLayerArn:
+    Type: String
+    Default: ""
+  EnableEvidenceObjectLockGovernance:
+    Type: String
+    Default: "false"
+    AllowedValues: ["false", "true"]
+    Description: >-
+      IRREVERSIBLE per bucket: S3 Object Lock cannot be disabled once enabled. Governance mode only. Default false.
+      Validate in a throwaway staging bucket first. Never enable on a production bucket before the plan is approved.
+  # --- Feature flags (all OFF; strict "true"/"1" semantics in code). Tesla flags can only be "false". ---
+  VcEnabled: { Type: String, Default: "false", AllowedValues: ["false", "true"] }
+  VcPublicPortalEnabled: { Type: String, Default: "false", AllowedValues: ["false", "true"] }
+  VcSimulationEnabled: { Type: String, Default: "false", AllowedValues: ["false", "true"] }
+  VcRegistrationEnabled: { Type: String, Default: "false", AllowedValues: ["false", "true"] }
+  VcSmsEnabled: { Type: String, Default: "false", AllowedValues: ["false"], Description: Real participant messaging stays disabled until sender/registration approval. }
+  VcEmailEnabled: { Type: String, Default: "false", AllowedValues: ["false", "true"] }
+  VcPwaEnabled: { Type: String, Default: "false", AllowedValues: ["false", "true"] }
+  VcManualUploadEnabled: { Type: String, Default: "false", AllowedValues: ["false", "true"] }
+  VcRecordedVideoEnabled: { Type: String, Default: "false", AllowedValues: ["false", "true"] }
+  VcLiveVideoEnabled: { Type: String, Default: "false", AllowedValues: ["false"] }
+  VcResponderSharingEnabled: { Type: String, Default: "false", AllowedValues: ["false", "true"] }
+  VcManufacturerLocationEnabled: { Type: String, Default: "false", AllowedValues: ["false"] }
+  VcNativeNotificationsEnabled: { Type: String, Default: "false", AllowedValues: ["false"] }
+  VcTeslaEnabled: { Type: String, Default: "false", AllowedValues: ["false"] }
+  TeslaEmergencyUseApproved: { Type: String, Default: "false", AllowedValues: ["false"] }
+  TeslaTelemetryEnabled: { Type: String, Default: "false", AllowedValues: ["false"] }
+  TeslaLiveVideoEnabled: { Type: String, Default: "false", AllowedValues: ["false"] }
+  TeslaRecordedVideoApiEnabled: { Type: String, Default: "false", AllowedValues: ["false"] }
+
+Conditions:
+  EvidenceLockOn: !Equals [!Ref EnableEvidenceObjectLockGovernance, "true"]
+  HasAgencyAddonTable: !Not [!Equals [!Ref AgencyAddonTableName, ""]]
+  HasAgencyAuditTable: !Not [!Equals [!Ref AgencyAuditTableName, ""]]
+  HasNodeDepsLayer: !Not [!Equals [!Ref NodeDepsLayerArn, ""]]
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 15
+    MemorySize: 512
+    Environment:
+      Variables:
+        DEPLOYMENT_STAGE: !Ref DeploymentStage
+        VEHICLE_CONNECT_ENABLED: !Ref VcEnabled
+        VEHICLE_CONNECT_PUBLIC_PORTAL_ENABLED: !Ref VcPublicPortalEnabled
+        VEHICLE_CONNECT_SIMULATION_ENABLED: !Ref VcSimulationEnabled
+        VEHICLE_CONNECT_REGISTRATION_ENABLED: !Ref VcRegistrationEnabled
+        VEHICLE_CONNECT_SMS_ENABLED: !Ref VcSmsEnabled
+        VEHICLE_CONNECT_EMAIL_ENABLED: !Ref VcEmailEnabled
+        VEHICLE_CONNECT_PWA_ENABLED: !Ref VcPwaEnabled
+        VEHICLE_CONNECT_MANUAL_UPLOAD_ENABLED: !Ref VcManualUploadEnabled
+        VEHICLE_CONNECT_RECORDED_VIDEO_ENABLED: !Ref VcRecordedVideoEnabled
+        VEHICLE_CONNECT_LIVE_VIDEO_ENABLED: !Ref VcLiveVideoEnabled
+        VEHICLE_CONNECT_RESPONDER_SHARING_ENABLED: !Ref VcResponderSharingEnabled
+        VEHICLE_CONNECT_MANUFACTURER_LOCATION_ENABLED: !Ref VcManufacturerLocationEnabled
+        VEHICLE_CONNECT_NATIVE_NOTIFICATIONS_ENABLED: !Ref VcNativeNotificationsEnabled
+        VEHICLE_CONNECT_TESLA_ENABLED: !Ref VcTeslaEnabled
+        TESLA_EMERGENCY_USE_APPROVED: !Ref TeslaEmergencyUseApproved
+        TESLA_TELEMETRY_ENABLED: !Ref TeslaTelemetryEnabled
+        TESLA_LIVE_VIDEO_ENABLED: !Ref TeslaLiveVideoEnabled
+        TESLA_RECORDED_VIDEO_API_ENABLED: !Ref TeslaRecordedVideoApiEnabled
+        VC_PARTICIPANT_ISSUER: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${ParticipantUserPool}
+        VC_PARTICIPANT_CLIENT_ID: !Ref ParticipantUserPoolClient
+        VC_TABLE_PARTICIPANTS: !Ref ParticipantsTable
+        VC_TABLE_VEHICLES: !Ref VehiclesTable
+        VC_TABLE_CONSENTS: !Ref ConsentsTable
+        VC_TABLE_REQUESTS: !Ref RequestsTable
+        VC_TABLE_MEDIA: !Ref MediaTable
+        VC_TABLE_OPTOUTS: !Ref OptOutsTable
+        VC_TABLE_RETENTION_LEDGER: !Ref RetentionLedgerTable
+        VC_TABLE_PLATFORM_AUDIT: !Ref PlatformAuditTable
+        VC_BUCKET_INGEST: !Ref IngestBucket
+        VC_BUCKET_QUARANTINE: !Ref QuarantineBucket
+        VC_BUCKET_EVIDENCE: !Ref EvidenceBucket
+        VC_BUCKET_DERIVED: !Ref DerivedBucket
+
+Resources:
+  # ====================================================================== identity (dedicated; never the agency pool)
+  ParticipantUserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: !Sub ${AppName}-vc-participants-${DeploymentStage}
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      MfaConfiguration: OPTIONAL
+      EnabledMfas: [SOFTWARE_TOKEN_MFA]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - { Name: verified_email, Priority: 1 }
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+      # No custom:role / custom:agencyId attributes exist in this pool, by design.
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false
+
+  ParticipantUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref ParticipantUserPool
+      ClientName: !Sub ${AppName}-vc-participant-web-${DeploymentStage}
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      ReadAttributes: [email, email_verified]
+      WriteAttributes: [email]
+      AccessTokenValidity: 15
+      IdTokenValidity: 15
+      RefreshTokenValidity: 7
+      TokenValidityUnits: { AccessToken: minutes, IdToken: minutes, RefreshToken: days }
+
+  # ====================================================================== data (dedicated; NOT in shards A/B/C)
+  ParticipantsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${AppName}-vc-participants-${DeploymentStage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: pk, AttributeType: S }, { AttributeName: sk, AttributeType: S }]
+      KeySchema: [{ AttributeName: pk, KeyType: HASH }, { AttributeName: sk, KeyType: RANGE }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  VehiclesTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${AppName}-vc-vehicles-${DeploymentStage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: pk, AttributeType: S }, { AttributeName: sk, AttributeType: S }]
+      KeySchema: [{ AttributeName: pk, KeyType: HASH }, { AttributeName: sk, KeyType: RANGE }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  ConsentsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${AppName}-vc-consents-${DeploymentStage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: pk, AttributeType: S }, { AttributeName: sk, AttributeType: S }]
+      KeySchema: [{ AttributeName: pk, KeyType: HASH }, { AttributeName: sk, KeyType: RANGE }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  # pk = AGENCY#{agencyId}, sk = REQ#{requestId}. TTL only for expired, non-evidence request metadata.
+  RequestsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${AppName}-vc-requests-${DeploymentStage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: pk, AttributeType: S }, { AttributeName: sk, AttributeType: S }]
+      KeySchema: [{ AttributeName: pk, KeyType: HASH }, { AttributeName: sk, KeyType: RANGE }]
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  # pk = AGENCY#{agencyId}, sk = MEDIA#{evidenceId}. NO TTL: DynamoDB TTL must never be the evidence deletion mechanism.
+  MediaTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${AppName}-vc-media-${DeploymentStage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: pk, AttributeType: S }, { AttributeName: sk, AttributeType: S }]
+      KeySchema: [{ AttributeName: pk, KeyType: HASH }, { AttributeName: sk, KeyType: RANGE }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  OptOutsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${AppName}-vc-optouts-${DeploymentStage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: pk, AttributeType: S }]
+      KeySchema: [{ AttributeName: pk, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  RetentionLedgerTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${AppName}-vc-retention-ledger-${DeploymentStage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: pk, AttributeType: S }]
+      KeySchema: [{ AttributeName: pk, KeyType: HASH }]
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  # Platform-scoped audit. pk = DAY#{yyyy-mm-dd}, sk = {isoTimestamp}#{eventId}; GSI by correlation id. No TTL.
+  PlatformAuditTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub ${AppName}-vc-platform-audit-${DeploymentStage}
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+        - { AttributeName: correlationId, AttributeType: S }
+      KeySchema: [{ AttributeName: pk, KeyType: HASH }, { AttributeName: sk, KeyType: RANGE }]
+      GlobalSecondaryIndexes:
+        - IndexName: ByCorrelation
+          KeySchema: [{ AttributeName: correlationId, KeyType: HASH }, { AttributeName: sk, KeyType: RANGE }]
+          Projection: { ProjectionType: ALL }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      SSESpecification: { SSEEnabled: true }
+
+  # ====================================================================== media buckets
+  IngestBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub ${AppName}-vc-ingest-${DeploymentStage}-${AWS::AccountId}
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
+      VersioningConfiguration: { Status: Enabled }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      LifecycleConfiguration:
+        Rules:
+          - { Id: abort-incomplete-multipart, Status: Enabled, AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 } }
+          - { Id: expire-unprocessed, Status: Enabled, ExpirationInDays: 7, NoncurrentVersionExpiration: { NoncurrentDays: 7 } }
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref ParticipantPortalOrigin]
+            AllowedMethods: [PUT, POST]
+            AllowedHeaders: ["*"]
+            ExposedHeaders: [ETag]
+            MaxAge: 600
+
+  QuarantineBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub ${AppName}-vc-quarantine-${DeploymentStage}-${AWS::AccountId}
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
+      VersioningConfiguration: { Status: Enabled }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      LifecycleConfiguration:
+        Rules:
+          - { Id: expire-quarantine, Status: Enabled, ExpirationInDays: 30, NoncurrentVersionExpiration: { NoncurrentDays: 1 } }
+
+  DerivedBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub ${AppName}-vc-derived-${DeploymentStage}-${AWS::AccountId}
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
+      VersioningConfiguration: { Status: Enabled }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      LifecycleConfiguration:
+        Rules:
+          - { Id: expire-previews, Status: Enabled, ExpirationInDays: 14, NoncurrentVersionExpiration: { NoncurrentDays: 1 } }
+
+  # Accepted evidence. Versioning always. Object Lock (Governance only) behind an irreversible, default-false parameter.
+  # No default retention: retention is applied per object version from the AGENCY's configured policy (no nationwide period).
+  # No lifecycle expiration: the retention purge service is the only deletion path.
+  EvidenceBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub ${AppName}-vc-evidence-${DeploymentStage}-${AWS::AccountId}
+      ObjectLockEnabled: !If [EvidenceLockOn, true, !Ref AWS::NoValue]
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
+      VersioningConfiguration: { Status: Enabled }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+
+  EvidenceBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref EvidenceBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt EvidenceBucket.Arn, !Sub "${EvidenceBucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+          # Only the audited break-glass role may bypass Governance retention. No other principal, including administrators.
+          - Sid: DenyGovernanceBypassExceptBreakGlass
+            Effect: Deny
+            Principal: "*"
+            Action: s3:BypassGovernanceRetention
+            Resource: !Sub "${EvidenceBucket.Arn}/*"
+            Condition:
+              ArnNotEquals:
+                "aws:PrincipalArn": !GetAtt BreakGlassEvidenceRole.Arn
+
+  IngestBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref IngestBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt IngestBucket.Arn, !Sub "${IngestBucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  # ====================================================================== GuardDuty Malware Protection for S3 (ingest only)
+  GuardDutyMalwareRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AppName}-vc-guardduty-malware-${DeploymentStage}
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: malware-protection-plan.guardduty.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ScanIngestBucket
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ManageManagedEventRules
+                Effect: Allow
+                Action: [events:PutRule, events:DeleteRule, events:PutTargets, events:RemoveTargets]
+                Resource: !Sub arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*
+                Condition:
+                  StringLike: { "events:ManagedBy": malware-protection-plan.guardduty.amazonaws.com }
+              - Sid: DescribeManagedEventRules
+                Effect: Allow
+                Action: [events:DescribeRule, events:ListTargetsByRule]
+                Resource: !Sub arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*
+              - Sid: BucketNotification
+                Effect: Allow
+                Action: [s3:PutBucketNotification, s3:GetBucketNotification, s3:ListBucket]
+                Resource: !GetAtt IngestBucket.Arn
+              - Sid: ReadAndTagObjects
+                Effect: Allow
+                Action: [s3:GetObject, s3:GetObjectVersion, s3:GetObjectTagging, s3:GetObjectVersionTagging, s3:PutObjectTagging, s3:PutObjectVersionTagging]
+                Resource: !Sub "${IngestBucket.Arn}/*"
+
+  IngestMalwareProtectionPlan:
+    Type: AWS::GuardDuty::MalwareProtectionPlan
+    Properties:
+      Role: !GetAtt GuardDutyMalwareRole.Arn
+      ProtectedResource:
+        S3Bucket:
+          BucketName: !Ref IngestBucket
+          ObjectPrefixes: [ingest/]
+      Actions:
+        Tagging:
+          Status: ENABLED
+
+  # ====================================================================== IAM — permission boundary + dedicated roles
+  VcPermissionBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub ${AppName}-vc-boundary-${DeploymentStage}
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: VehicleConnectDataOnly
+            Effect: Allow
+            Action:
+              - dynamodb:GetItem
+              - dynamodb:PutItem
+              - dynamodb:UpdateItem
+              - dynamodb:DeleteItem
+              - dynamodb:Query
+            Resource:
+              - !GetAtt ParticipantsTable.Arn
+              - !GetAtt VehiclesTable.Arn
+              - !GetAtt ConsentsTable.Arn
+              - !GetAtt RequestsTable.Arn
+              - !GetAtt MediaTable.Arn
+              - !GetAtt OptOutsTable.Arn
+              - !GetAtt RetentionLedgerTable.Arn
+              - !GetAtt PlatformAuditTable.Arn
+              - !Sub "${PlatformAuditTable.Arn}/index/*"
+          - Sid: VehicleConnectBucketsOnly
+            Effect: Allow
+            Action:
+              - s3:GetObject
+              - s3:GetObjectVersion
+              - s3:PutObject
+              - s3:AbortMultipartUpload
+              - s3:DeleteObjectVersion
+              - s3:GetObjectRetention
+              - s3:PutObjectRetention
+              - s3:GetObjectLegalHold
+              - s3:PutObjectLegalHold
+            Resource:
+              - !Sub "${IngestBucket.Arn}/*"
+              - !Sub "${QuarantineBucket.Arn}/*"
+              - !Sub "${EvidenceBucket.Arn}/*"
+              - !Sub "${DerivedBucket.Arn}/*"
+          - Sid: OwnLogsOnly
+            Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AppName}-vc-*:*
+          - Sid: ManufacturerSecretsOnly
+            Effect: Allow
+            Action: secretsmanager:GetSecretValue
+            Resource: !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:rapid-cortex/vehicle-connect/*
+          - !If
+            - HasAgencyAddonTable
+            - Sid: AgencyAddonRead
+              Effect: Allow
+              Action: dynamodb:GetItem
+              Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AgencyAddonTableName}
+            - !Ref AWS::NoValue
+          - !If
+            - HasAgencyAuditTable
+            - Sid: AgencyAuditProjectionWrite
+              Effect: Allow
+              Action: dynamodb:PutItem
+              Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AgencyAuditTableName}
+            - !Ref AWS::NoValue
+          # Hard stop for every role carrying this boundary, regardless of identity policy.
+          - Sid: NeverBypassGovernance
+            Effect: Deny
+            Action: s3:BypassGovernanceRetention
+            Resource: "*"
+          - Sid: NeverSendMessagesOrTouchExistingMessaging
+            Effect: Deny
+            Action: [sms-voice:*, mobiletargeting:*, sns:Publish, ses:Send*]
+            Resource: "*"
+
+  # Participant API: participant tables only. No agency tables, no media buckets, no secrets.
+  ParticipantApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AppName}-vc-participant-api-${DeploymentStage}
+      PermissionsBoundary: !Ref VcPermissionBoundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: ParticipantScope
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+                Resource: [!GetAtt ParticipantsTable.Arn, !GetAtt VehiclesTable.Arn, !GetAtt ConsentsTable.Arn]
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt PlatformAuditTable.Arn
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AppName}-vc-participant-api-${DeploymentStage}:*
+
+  # Agency API: agency-scoped request/media metadata only. NO participant, vehicle, consent or manufacturer-credential access.
+  AgencyApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AppName}-vc-agency-api-${DeploymentStage}
+      PermissionsBoundary: !Ref VcPermissionBoundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: AgencyScope
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+                Resource: [!GetAtt RequestsTable.Arn, !GetAtt MediaTable.Arn]
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt PlatformAuditTable.Arn
+              - !If
+                - HasAgencyAddonTable
+                - Effect: Allow
+                  Action: dynamodb:GetItem
+                  Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AgencyAddonTableName}
+                - !Ref AWS::NoValue
+              - !If
+                - HasAgencyAuditTable
+                - Effect: Allow
+                  Action: dynamodb:PutItem
+                  Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AgencyAuditTableName}
+                - !Ref AWS::NoValue
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AppName}-vc-agency-api-${DeploymentStage}:*
+
+  # Future/real manufacturer integration. Not attached to any function in Phase 1.
+  ManufacturerIntegrationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AppName}-vc-manufacturer-${DeploymentStage}
+      PermissionsBoundary: !Ref VcPermissionBoundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: ManufacturerScope
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+                Resource: [!GetAtt VehiclesTable.Arn, !GetAtt ParticipantsTable.Arn]
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Sub arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:rapid-cortex/vehicle-connect/manufacturer/*
+
+  # Notification processing. NO sender permissions are granted in Phase 1 (real messaging disabled).
+  NotificationProcessingRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AppName}-vc-notifications-${DeploymentStage}
+      PermissionsBoundary: !Ref VcPermissionBoundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: NotificationScope
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query]
+                Resource: [!GetAtt ConsentsTable.Arn, !GetAtt ParticipantsTable.Arn, !GetAtt VehiclesTable.Arn]
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+                Resource: [!GetAtt OptOutsTable.Arn, !GetAtt RequestsTable.Arn]
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt PlatformAuditTable.Arn
+
+  # Presigned multipart issuance. Writes to ingest only.
+  MediaIngestionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AppName}-vc-media-ingestion-${DeploymentStage}
+      PermissionsBoundary: !Ref VcPermissionBoundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: IngestScope
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:PutObject, s3:AbortMultipartUpload]
+                Resource: !Sub "${IngestBucket.Arn}/ingest/*"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource: !GetAtt MediaTable.Arn
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt PlatformAuditTable.Arn
+
+  # Post-scan validation: read exact version from ingest, quarantine/remove, update media state. Never writes evidence.
+  MediaValidationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AppName}-vc-media-validation-${DeploymentStage}
+      PermissionsBoundary: !Ref VcPermissionBoundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: ValidationScope
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:GetObjectVersion, s3:DeleteObjectVersion]
+                Resource: !Sub "${IngestBucket.Arn}/*"
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${QuarantineBucket.Arn}/*"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+                Resource: !GetAtt MediaTable.Arn
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt PlatformAuditTable.Arn
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AppName}-vc-media-validation-${DeploymentStage}:*
+
+  # Promotion into the evidence bucket (writes retention / legal hold). Used only by the promotion step.
+  EvidenceProcessingRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AppName}-vc-evidence-${DeploymentStage}
+      PermissionsBoundary: !Ref VcPermissionBoundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: EvidenceScope
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:GetObjectVersion]
+                Resource: !Sub "${IngestBucket.Arn}/*"
+              - Effect: Allow
+                Action: [s3:PutObject, s3:GetObjectVersion, s3:PutObjectRetention, s3:PutObjectLegalHold, s3:GetObjectRetention, s3:GetObjectLegalHold]
+                Resource: !Sub "${EvidenceBucket.Arn}/*"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+                Resource: !GetAtt MediaTable.Arn
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt PlatformAuditTable.Arn
+
+  # Retention purge. Can delete explicit versions and READ lock/hold state. Cannot bypass Governance (boundary + bucket policy deny).
+  RetentionProcessingRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AppName}-vc-retention-${DeploymentStage}
+      PermissionsBoundary: !Ref VcPermissionBoundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: RetentionScope
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObjectRetention, s3:GetObjectLegalHold, s3:DeleteObjectVersion]
+                Resource:
+                  - !Sub "${IngestBucket.Arn}/*"
+                  - !Sub "${QuarantineBucket.Arn}/*"
+                  - !Sub "${EvidenceBucket.Arn}/*"
+                  - !Sub "${DerivedBucket.Arn}/*"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:Query]
+                Resource: [!GetAtt RetentionLedgerTable.Arn, !GetAtt MediaTable.Arn, !GetAtt RequestsTable.Arn]
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt PlatformAuditTable.Arn
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AppName}-vc-retention-${DeploymentStage}:*
+
+  # Audit processing: platform audit read + agency correlation projection write.
+  AuditProcessingRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AppName}-vc-audit-${DeploymentStage}
+      PermissionsBoundary: !Ref VcPermissionBoundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: AuditScope
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:Query]
+                Resource: [!GetAtt PlatformAuditTable.Arn, !Sub "${PlatformAuditTable.Arn}/index/*"]
+              - !If
+                - HasAgencyAuditTable
+                - Effect: Allow
+                  Action: dynamodb:PutItem
+                  Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AgencyAuditTableName}
+                - !Ref AWS::NoValue
+
+  # Future live video. Intentionally has NO data permissions in Phase 1.
+  LiveVideoRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AppName}-vc-live-video-${DeploymentStage}
+      PermissionsBoundary: !Ref VcPermissionBoundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+
+  # Audited break-glass. MFA required to assume. Alarm on every AssumeRole (see staging deployment plan).
+  BreakGlassEvidenceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AppName}-vc-breakglass-evidence-${DeploymentStage}
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { AWS: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:root" }
+            Action: sts:AssumeRole
+            Condition: { Bool: { "aws:MultiFactorAuthPresent": "true" } }
+      Policies:
+        - PolicyName: GovernanceBypassEvidenceOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:BypassGovernanceRetention, s3:DeleteObjectVersion, s3:PutObjectLegalHold, s3:PutObjectRetention, s3:GetObjectRetention, s3:GetObjectLegalHold, s3:GetObjectVersion]
+                Resource: !Sub "${EvidenceBucket.Arn}/*"
+
+  # ====================================================================== participant API (dedicated HttpApi, authorizer, CORS)
+  ParticipantHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref DeploymentStage
+      Description: Vehicle Connect participant API. Separate from the agency HttpApi; participant JWT authorizer only.
+      CorsConfiguration:
+        AllowOrigins: [!Ref ParticipantPortalOrigin]
+        AllowMethods: [GET, PUT, POST, OPTIONS]
+        AllowHeaders: [authorization, content-type, x-correlation-id]
+        MaxAge: 600
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+      Auth:
+        DefaultAuthorizer: ParticipantJwtAuthorizer
+        Authorizers:
+          ParticipantJwtAuthorizer:
+            IdentitySource: "$request.header.Authorization"
+            JwtConfiguration:
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${ParticipantUserPool}
+              audience: [!Ref ParticipantUserPoolClient]
+
+  ParticipantApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+      BuildTarget: build-function
+    Properties:
+      FunctionName: !Sub ${AppName}-vc-participant-api-${DeploymentStage}
+      CodeUri: ../../apps/api/
+      Handler: dist/vehicle-connect/platform/entrypoints/index.participant
+      Role: !GetAtt ParticipantApiRole.Arn
+      Layers: !If [HasNodeDepsLayer, [!Ref NodeDepsLayerArn], !Ref AWS::NoValue]
+      Events:
+        Participant:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ParticipantHttpApi
+            Path: /api/vehicle-connect/participant/{proxy+}
+            Method: ANY
+
+  # ====================================================================== agency API (dedicated Lambda; specific route on the existing HttpApi)
+  AgencyApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+      BuildTarget: build-function
+    Properties:
+      FunctionName: !Sub ${AppName}-vc-agency-api-${DeploymentStage}
+      CodeUri: ../../apps/api/
+      Handler: dist/vehicle-connect/platform/entrypoints/index.agency
+      Role: !GetAtt AgencyApiRole.Arn
+      Layers: !If [HasNodeDepsLayer, [!Ref NodeDepsLayerArn], !Ref AWS::NoValue]
+
+  AgencyApiIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApiId
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AgencyApiFunction.Arn}/invocations
+      PayloadFormatVersion: "2.0"
+
+  AgencyApiInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref AgencyApiFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApiId}/*/*/api/vision/vehicle-connect/*
+
+  # More specific than ANY /api/vision/{proxy+} (RouteVisionProxy in stack-app-sam-6): API Gateway HTTP APIs pick the
+  # most specific matching route, so this wins and VisionHttpFunction (and its IAM) is untouched.
+  RouteVehicleConnectAgency:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref HttpApiId
+      RouteKey: "ANY /api/vision/vehicle-connect/{proxy+}"
+      Target: !Sub integrations/${AgencyApiIntegration}
+      AuthorizationType: JWT
+      AuthorizerId: !Ref HttpApiJwtAuthorizerId
+
+  # ====================================================================== scheduled / event-driven (DISABLED until staging approval)
+  RetentionPurgeFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+      BuildTarget: build-function
+    Properties:
+      FunctionName: !Sub ${AppName}-vc-retention-${DeploymentStage}
+      CodeUri: ../../apps/api/
+      Handler: dist/vehicle-connect/platform/entrypoints/index.retention
+      Role: !GetAtt RetentionProcessingRole.Arn
+      Timeout: 300
+      Layers: !If [HasNodeDepsLayer, [!Ref NodeDepsLayerArn], !Ref AWS::NoValue]
+      Environment:
+        Variables:
+          VC_RETENTION_DRY_RUN: "true"
+      Events:
+        Daily:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(1 day)
+            State: DISABLED
+
+  MediaValidationFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+      BuildTarget: build-function
+    Properties:
+      FunctionName: !Sub ${AppName}-vc-media-validation-${DeploymentStage}
+      CodeUri: ../../apps/api/
+      Handler: dist/vehicle-connect/platform/entrypoints/index.mediaValidation
+      Role: !GetAtt MediaValidationRole.Arn
+      Timeout: 120
+      MemorySize: 1024
+      Layers: !If [HasNodeDepsLayer, [!Ref NodeDepsLayerArn], !Ref AWS::NoValue]
+
+  GuardDutyScanResultRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub ${AppName}-vc-scan-result-${DeploymentStage}
+      State: DISABLED
+      EventPattern:
+        source: [aws.guardduty]
+        detail-type: [GuardDuty Malware Protection Object Scan Result]
+        detail:
+          s3ObjectDetails:
+            bucketName: [!Ref IngestBucket]
+      Targets:
+        - Id: MediaValidation
+          Arn: !GetAtt MediaValidationFunction.Arn
+
+  GuardDutyScanResultPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref MediaValidationFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt GuardDutyScanResultRule.Arn
+
+Outputs:
+  ParticipantApiUrl:
+    Value: !GetAtt ParticipantHttpApi.ApiEndpoint
+  ParticipantUserPoolId:
+    Value: !Ref ParticipantUserPool
+  ParticipantUserPoolClientId:
+    Value: !Ref ParticipantUserPoolClient
+  EvidenceBucketName:
+    Value: !Ref EvidenceBucket
+  IngestBucketName:
+    Value: !Ref IngestBucket
+  BreakGlassRoleArn:
+    Value: !GetAtt BreakGlassEvidenceRole.Arn

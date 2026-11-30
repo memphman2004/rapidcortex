@@ -138,6 +138,12 @@ export const ADDON_KEYS = [
   "feature_addons.grant_success_package",
   /** NexCort Vision™ scene AI (Rapid Vision) — not facility camera packs. */
   "vision.iq_vision",
+  /**
+   * NexCort Vehicle Connect — voluntary connected-vehicle camera-sharing network (module under iQ Vision).
+   * Unpriced and non-purchasable until the founder sets pricing; default entitlement is OFF.
+   * Participant enrollment is free; only agency access is ever billed.
+   */
+  "vision.vehicle_connect",
   /** Citizen Nest Connect (SDM) — standalone from Wyze. */
   "connect.nest",
   /** Citizen Wyze Connect — standalone from Nest. */
@@ -183,6 +189,13 @@ export interface AddonDefinition {
   /** Optional required tenant vertical (e.g. hospital). */
   verticalRequired?: "core" | "campus" | "venue" | "hospital";
   description: string;
+  /**
+   * When `false` the add-on cannot be self-service enabled, quoted, or invoiced (default: purchasable).
+   * Use with `pricingStatus: "unpriced"` for catalog entries whose commercial terms are not yet decided.
+   */
+  purchasable?: boolean;
+  /** `unpriced` = price intentionally not set (0 is a placeholder, never a real price). Default `priced`. */
+  pricingStatus?: "priced" | "unpriced";
 }
 
 export interface TenantAddonState {

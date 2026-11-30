@@ -1,4 +1,6 @@
-# NexCort iQ Vehicle Connect — Phase 0: Assessment, Architecture and Implementation Plan (v2)
+# NexCort Vehicle Connect (iQ Vision) — Phase 0: Assessment, Architecture and Implementation Plan (v3)
+
+> **v3:** Phase 0 decisions accepted ([ADR-VC-007](./adr/ADR-VC-007-proposed-additional-policy-exceptions.md)); Phase 1 status, corrected costs and revised gates are in **§25**. Sections 1–24 are the design of record and are not repeated.
 
 **Status:** DRAFT v2 for review, incorporating the six approved decisions ([ADR index](./adr/README.md)). No code, infrastructure, DNS, secrets or deployments have been created or changed. Account `158961537080` only; nothing touches `621957412915`.
 **Tagline:** Connected Vehicles. Safer Communities.
@@ -460,7 +462,7 @@ Unchanged from v1: Phase 1 has no external blockers except the SMS sender for **
 ---
 
 ## 22. Open decisions and conflicts
-All six requested decisions are applied. **New items needing your decision** (full detail in [ADR-VC-007](./adr/ADR-VC-007-proposed-additional-policy-exceptions.md)):
+*(Historical — all items below are now decided in ADR-VC-007.)* All six requested decisions are applied. **New items needing your decision** (full detail in [ADR-VC-007](./adr/ADR-VC-007-proposed-additional-policy-exceptions.md)):
 1. **C1** Hostname/stage: `connect-dev` vs `connect-staging` (repo `dev` = live production).
 2. **C2** Dedicated, more-specific agency route/Lambda instead of changing `VisionHttpFunction`.
 3. **C3** Own IAM roles instead of managed-policy shards.
@@ -481,6 +483,52 @@ Informational: C5–C10, C12–C15 (documentation updates, gates, awareness).
 
 ## 24. Phase 1 acceptance traceability
 Register without native app → portal + pool (E2E-1). Manual enrollment (E2E-1). Simulated incident → authorized request (E2E-2). Eligible participants identified (match tests). Secure test notification via simulator/dev inbox (E2E-2). Accept/decline (E2E-3). Upload authorized footage → simulated scan → available (E2E-3/MEDIA-*). Dispatcher review only when `AVAILABLE` (E2E-4). Responder share (E2E-5). Unauthorized access denied (AUTHZ-*, MEDIA-tag tests). Expired request unusable (E2E-6). Revocation ends future access (E2E-7). All actions audited (audit matrix test). Unsupported capabilities disabled (registry/gate tests). Existing functionality unaffected (regression suite, static IAM tests).
+
+## 25. Phase 1 delta (v3)
+
+### 25.1 Naming and environments
+Product name: **NexCort Vehicle Connect**, a module of **iQ Vision**. Hosts: `connect.nexcortiq.us` (production), `connect-staging.nexcortiq.us` (staging); `connect-dev.nexcortiq.us` is forbidden; `DeploymentStage=dev` is live production. Staging has independent config, participant pool, tables, buckets and secrets, simulated incidents/vehicles, mock notifications and synthetic media; **production data is never copied to staging**. The Phase 1 template accepts `DeploymentStage=staging` only.
+
+### 25.2 Cost correction and classification
+GuardDuty Malware Protection for S3 is **$0.09/GB scanned + $0.215 per 1,000 objects**, not ~$0.60/GB. For the pilot assumption (≈80 GB, ≈270 objects/month): 80 × 0.09 + 0.27 × 0.215 ≈ **$7.26/month** (was ≈$48). Verify against the current AWS price list before approval. The Phase 1 template uses SSE-S3 rather than five KMS keys (≈$5/month saved; KMS can be added later per bucket without changing the application). Phase 1 has **no persistent telemetry infrastructure** and the plan avoids always-on compute: the participant portal is a static PWA (S3 + CloudFront) rather than ECS + ALB unless a server-rendered requirement is approved.
+
+| Category | Items | Production pilot (est.) | Staging (est.) |
+|---|---|---|---|
+| **Fixed** (accrue while idle) | WAF ACL/rules on the CloudFront distribution, Secrets Manager secrets, CloudWatch alarms, Route 53 zone (existing) | ≈ $18–28 | ≈ $8–12 |
+| **Usage** | API Gateway, Lambda, DynamoDB on-demand, EventBridge, CloudFront requests, S3 requests | ≈ $20–25 | ≈ $1–3 |
+| **Per-participant** | Cognito (free tier ≤10k MAU), verification email (SES ≈ $0.10/1,000), push | ≈ $1–3 | $0 |
+| **Per-agency** | Evidence storage (240 GB ≈ $5.5), entitlement/limits, alarms | ≈ $6 | ≈ $0.1 |
+| **Video processing** | GuardDuty scan (≈ $7.26), validation compute (hash + ffprobe, ≈ $4), versions/Object Lock overhead | ≈ $11–14 | ≈ $0.5 |
+| **Messaging** | Provider-dependent. PWA push/email ≈ $0. SMS: toll-free ≈ $50 for ≈4,500 messages at ≈$0.011 all-in; **short-code leasing is a large fixed monthly cost (verify)**; none of this is enabled | $0 today; ≈ $50+ if SMS is approved | $0 (mock) |
+| **Future manufacturer API** | Tesla fees unknown; Phase 2 telemetry (ECS + NLB ≈ $55–90) | $0 in Phase 1 | $0 |
+| **Total (static portal, PWA/email only)** | | **≈ $60–90** | **≈ $10–16** |
+| **Total (static portal + SMS on toll-free)** | | **≈ $110–140** | ≈ $10–16 |
+| *Prior estimate (ECS + ALB + KMS + 10DLC)* | | *≈ $190–260* | *≈ $45–70* |
+
+These are order-of-magnitude estimates from public price points, not quotes. If the portal becomes ECS/ALB, add ≈ $56 production and ≈ $38 staging.
+
+### 25.3 Backlog status after Phase 1
+| Workstream (§21) | Status |
+|---|---|
+| 1 Foundations (shared domain, gate resolver, strict flags, audit names) | **Done** (`packages/shared/src/vehicle-connect/platform`). `packages/security` permission/role-matrix additions **not done** (agency handler takes an injected `canUseVision`). |
+| 2 Data + IAM stack | **Defined, not deployed** (`infra/nested/stack-app-sam-vehicle-connect.yaml`); not wired into `template.yaml`; changeset awaiting approval. |
+| 3 Participant identity | Architecture + dedicated pool/client/authorizer **defined**; participant token verification **done**; pre-token triggers, step-up, suspension/deletion **not done**. |
+| 4 Participant API + Bridge | Consent and media-declaration routes **done**; registration, enrollment, request accept/decline, Bridge **not done**. |
+| 5 Adapters + registry + approvals | **Done** (framework, enforcement wrapper, mock adapter, disabled Tesla adapter, registry, dual-control approval schema). |
+| 6 Eligibility + matching + caps | Simulated matching + entitlement limits **done**; production matching against DynamoDB **not done**. |
+| 7 Request engine + notifier | Notifier, STOP/HELP/START, mock provider **done**; real provider **not implemented (by design)**; dev inbox UI **not done**. |
+| 8 Media ingestion | Post-scan validator, state machine, promotion **done** against ports; GuardDuty plan **defined**; EventBridge consumer, sandboxed inspector (ffprobe container), presigned multipart issuer **not done**. |
+| 9 Agency API + dispatcher UI | Agency API (status, simulated matches/requests) **done**; dispatcher UI **not done**. |
+| 10 Responder grants | **Not done** (gate and flag exist). |
+| 11 Portal | Owned by a parallel workstream; **not in this branch**. |
+| 12 Admin config | Flags/registry/entitlement logic **done**; admin endpoints/UI **not done**. |
+| 13 Retention/purge | **Done** against ports. Still required before real uploads: DynamoDB/S3 adapters, scheduled run, staging drill. |
+| 14 Simulation | Deterministic matching **done**; fleet/fault UI **not done**. |
+| 15 QA | Unit tests only; E2E/browser **not done**. |
+| 16 Docs | ADR-VC-007/008, this section. |
+
+### 25.4 Go-live gates (all seven unchanged)
+G-STAGE, G-DNS, G-MEDIA, G-SMS, G-LEGAL, G-TESLA, G-PROD. Additions to G-MEDIA: purge service wired to DynamoDB/S3 and exercised in staging, Object Lock validation in a throwaway staging bucket, EICAR drill. Additions to G-SMS: written provider acceptance of the use case ([ADR-VC-008](./adr/ADR-VC-008-participant-messaging-registration-options.md)).
 
 ---
 *Prepared for review. No production resources, DNS records, secrets, SMS sends or manufacturer integrations have been created or activated.*

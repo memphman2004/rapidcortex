@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   ADDON_CATALOG,
+  isAddonPurchasable,
   getAddonByKey,
   type AddonChangeEvent,
   type AddonKey,
@@ -123,6 +124,13 @@ export class TenantAddonService {
     const current = await entitlementsRepo.getOrSeed(tenantId, actor.email ?? actor.userId);
     const agency = await agencies.get(tenantId);
     assertAddonAllowedForTenant(def, agency, tenantId, actor);
+    // Unpriced / unreleased add-ons (e.g. vision.vehicle_connect) can never be enabled through billing:
+    // no subscription change, no invoice line, no auto-activation. Disabling stays allowed.
+    if (body.enabled && !isAddonPurchasable(def)) {
+      const err = new Error("ADDON_NOT_PURCHASABLE");
+      (err as Error & { statusCode?: number }).statusCode = 409;
+      throw err;
+    }
     const plan = agency?.monetizationPlanId ?? current.plan;
 
     const previousState = { ...(current.addons[body.addonKey] ?? { key: body.addonKey, enabled: false }) };

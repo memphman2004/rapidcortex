@@ -50,7 +50,7 @@ code() { curl "${CURL_RESOLVE[@]}" -s -o /dev/null -w '%{http_code}' --max-time 
 [[ "$(code -I "http://$HOST/")" =~ ^30[1278]$ ]] && ok "http:// redirects to https" || bad "http:// does not redirect"
 [[ "$(code "https://$HOST/")" == "200" ]] && ok "GET / = 200" || bad "GET / != 200"
 BODY="$(curl "${CURL_RESOLVE[@]}" -s --max-time 15 "https://$HOST/")"
-for s in "NexCort Vehicle Connect" "Connected Vehicles. Safer Communities." "Coming Soon." "Intelligence at the Speed of Response."; do
+for s in "NexCort Vehicle Connect" "Connected Vehicles. Safer Communities." "voluntary connected-vehicle public safety initiative" "Coming Soon." "Intelligence at the Speed of Response." "https://www.nexcortiq.us/" "info@nexcortiq.us"; do
   echo "$BODY" | grep -q "$s" && ok "landing contains: $s" || bad "landing missing: $s"
 done
 echo "$BODY" | grep -qi "tesla" && bad "landing page contains the manufacturer name" || ok "landing page free of manufacturer name"
