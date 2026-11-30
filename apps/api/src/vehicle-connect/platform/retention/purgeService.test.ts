@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { VcRetentionCandidate, VcRetentionConfig } from "rapid-cortex-shared/vehicle-connect/platform";
+import type { VehicleConnectRetentionCandidate, VehicleConnectRetentionConfig } from "rapid-cortex-shared/vehicle-connect/platform";
 import { createPlatformAuditWriter } from "../audit/platformAuditWriter.js";
 import { FixedClock, MemoryAuditSink, MemoryObjectStore, MemoryPurgeLedger, MemoryRetentionSource } from "../testing/inMemory.js";
 import { runRetentionPurge } from "./purgeService.js";
@@ -7,11 +7,11 @@ import { runRetentionPurge } from "./purgeService.js";
 const now = new Date("2026-06-30T00:00:00.000Z");
 const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString();
 const v = (id: string) => ({ bucket: "vc-evidence-staging", key: `e/${id}`, versionId: `ver-${id}` });
-const config: VcRetentionConfig = {
+const config: VehicleConnectRetentionConfig = {
   agencyEvidencePolicies: [{ agencyId: "ag1", retainDays: 30, objectLockMode: "GOVERNANCE", approvedBy: "records", approvedAt: "2026-01-01T00:00:00.000Z" }],
 };
 
-function setup(candidates: VcRetentionCandidate[]) {
+function setup(candidates: VehicleConnectRetentionCandidate[]) {
   const store = new MemoryObjectStore();
   for (const c of candidates) for (const ver of c.versions ?? []) store.put(ver, new Uint8Array([1]));
   const sink = new MemoryAuditSink();
@@ -21,7 +21,7 @@ function setup(candidates: VcRetentionCandidate[]) {
   return { deps, store, sink, source, ledger };
 }
 
-const evidence = (id: string, over: Partial<VcRetentionCandidate> = {}): VcRetentionCandidate => ({ id, category: "accepted_evidence", createdAt: daysAgo(90), agencyId: "ag1", versions: [v(id)], ...over });
+const evidence = (id: string, over: Partial<VehicleConnectRetentionCandidate> = {}): VehicleConnectRetentionCandidate => ({ id, category: "accepted_evidence", createdAt: daysAgo(90), agencyId: "ag1", versions: [v(id)], ...over });
 
 describe("retention purge service", () => {
   it("dry run reports but deletes nothing, writes no ledger or audit", async () => {

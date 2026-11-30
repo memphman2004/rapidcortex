@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
-import { readVehicleConnectEnvFlags } from "rapid-cortex-shared/vehicle-connect";
+import { readVehicleConnectFlags } from "rapid-cortex-shared/vehicle-connect";
 
 export async function GET(): Promise<NextResponse> {
-  const flags = readVehicleConnectEnvFlags(process.env);
+  const flags = readVehicleConnectFlags(process.env);
   return NextResponse.json(
     {
       service: "rapid-cortex-vehicle-connect",
       status: "ok",
-      vehicleConnectEnabled: flags.vehicleConnectEnabled,
-      teslaEnabled: flags.teslaEnabled,
-      teslaEmergencyApproved: flags.teslaEmergencyUseApproved,
+      vehicleConnectEnabled: flags.VEHICLE_CONNECT_ENABLED,
+      teslaEnabled: flags.VEHICLE_CONNECT_TESLA_ENABLED,
+      teslaEmergencyApproved: flags.TESLA_EMERGENCY_USE_APPROVED,
     },
     {
       status: 200,

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { VcConsentLookup, VcOptOutStatus, VcPhoneVerification, VcSenderConfig } from "rapid-cortex-shared/vehicle-connect/platform";
+import type { VehicleConnectConsentLookup, VehicleConnectOptOutStatus, VehicleConnectPhoneVerification, VehicleConnectSenderConfig } from "rapid-cortex-shared/vehicle-connect/platform";
 import { createPlatformAuditWriter } from "../audit/platformAuditWriter.js";
 import { FixedClock, MemoryAuditSink } from "../testing/inMemory.js";
 import { MockNotificationProvider, handleInboundSms, sendNotification, type NotificationProvider, type NotificationStores, type NotifierDeps } from "./notifier.js";
 
 const now = new Date("2026-06-01T12:00:00.000Z");
-const senders: VcSenderConfig[] = [{ purpose: "assistance_request", channel: "sms", originationIdentity: "+15555550100", registrationStatus: "approved" }];
+const senders: VehicleConnectSenderConfig[] = [{ purpose: "assistance_request", channel: "sms", originationIdentity: "+15555550100", registrationStatus: "approved" }];
 
-function makeStores(over: Partial<{ consent: VcConsentLookup | "throw"; optOut: VcOptOutStatus | "throw"; phone: VcPhoneVerification; sent: number | undefined; claim: boolean | "throw" }> = {}) {
+function makeStores(over: Partial<{ consent: VehicleConnectConsentLookup | "throw"; optOut: VehicleConnectOptOutStatus | "throw"; phone: VehicleConnectPhoneVerification; sent: number | undefined; claim: boolean | "throw" }> = {}) {
   const state = { optedOut: new Set<string>(), delivered: [] as string[], claims: new Set<string>() };
   const stores: NotificationStores = {
     consent: async () => { if (over.consent === "throw") throw new Error("x"); return over.consent ?? "granted"; },
@@ -39,7 +39,7 @@ function setup(over: Parameters<typeof makeStores>[0] = {}, extra: Partial<Notif
   return { deps, provider, sink, state };
 }
 const req = { purpose: "assistance_request" as const, channel: "sms" as const, recipientId: "p1", phoneE164: "+15555550123", referenceId: "inc1:veh1", body: "hello", expiresAt: "2026-06-01T12:30:00.000Z" };
-const simulated: { phone: VcPhoneVerification } = { phone: "simulated" };
+const simulated: { phone: VehicleConnectPhoneVerification } = { phone: "simulated" };
 
 describe("mock provider path (staging)", () => {
   it("sends to a simulated phone via the mock provider and audits delivery", async () => {

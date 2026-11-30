@@ -9,7 +9,7 @@
  * exposed to any agency API.
  */
 
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import {
   ConditionalCheckFailedException,
 } from "@aws-sdk/client-dynamodb";
@@ -23,8 +23,11 @@ import {
 import type {
   TeslaConnectionStatus,
   TeslaVirtualKeyStatus,
-  VehicleConnectAuditEventTypeName,
+  VehicleConnectPlatformAuditEvent,
+  VehicleConnectPlatformAuditEventType,
 } from "rapid-cortex-shared/vehicle-connect";
+import type { PlatformAuditWriter } from "../platform/audit/platformAuditWriter.js";
+import type { AuditSinkPort } from "../platform/ports.js";
 
 export function sha256Hex(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
@@ -484,80 +487,63 @@ export class InMemoryTeslaConnectionStore implements TeslaConnectionStore {
   }
 }
 
-// ── 3. Platform Audit Sink (ADR-VC-007 C4) ────────────────────────────────────
+// ── 3. Platform audit (ADR-VC-007 C4) ─────────────────────────────────────────
+//
+// There is exactly ONE audit pipeline: `PlatformAuditWriter` (redaction + never-throws). Tesla code emits
+// through `TeslaAuditEmitter`, a thin adapter over it. The Dynamo sink below only persists events that
+// `buildPlatformAuditEvent` has already redacted.
 
-export interface PlatformAuditEvent {
-  auditId: string;
-  subjectKey: string;
-  eventType: VehicleConnectAuditEventTypeName;
-  createdAt: string;
-  details: Record<string, string | number | boolean | null>;
-}
-
-export interface VehicleConnectPlatformAuditSink {
-  emit(
-    subjectKey: string,
-    eventType: VehicleConnectAuditEventTypeName,
-    details?: Record<string, string | number | boolean | null>,
-  ): Promise<void>;
-}
-
-export class DynamoVehicleConnectPlatformAuditSink implements VehicleConnectPlatformAuditSink {
+/** Persists already-redacted platform audit events in the platform participant table. */
+export class DynamoPlatformAuditSink implements AuditSinkPort {
   constructor(
     private readonly ddb: DynamoDBDocumentClient,
     private readonly tableName: string,
   ) {}
 
-  async emit(
-    subjectKey: string,
-    eventType: VehicleConnectAuditEventTypeName,
-    details: Record<string, string | number | boolean | null> = {},
-  ): Promise<void> {
-    // Global feature rule §4: audit failures must NEVER abort business logic.
-    try {
-      const createdAt = new Date().toISOString();
-      const auditId = randomUUID();
-      await this.ddb.send(
-        new PutCommand({
-          TableName: this.tableName,
-          Item: {
-            pk: `SUBJECT#${subjectKey}`,
-            sk: `AUDIT#${createdAt}#${auditId}`,
-            auditId,
-            subjectKey,
-            eventType,
-            createdAt,
-            details,
-          },
-          ConditionExpression: "attribute_not_exists(pk) AND attribute_not_exists(sk)",
-        }),
-      );
-    } catch (err) {
-      console.warn(
-        JSON.stringify({
-          msg: "vc_platform_audit_write_failed",
-          eventType,
-          error: err instanceof Error ? err.message : "unknown",
-        }),
-      );
-    }
+  async put(event: VehicleConnectPlatformAuditEvent): Promise<void> {
+    await this.ddb.send(
+      new PutCommand({
+        TableName: this.tableName,
+        Item: {
+          pk: `SUBJECT#${event.actor.id}`,
+          sk: `AUDIT#${event.occurredAt}#${event.eventId}`,
+          ...event,
+        },
+        ConditionExpression: "attribute_not_exists(pk) AND attribute_not_exists(sk)",
+      }),
+    );
   }
 }
 
-export class InMemoryVehicleConnectPlatformAuditSink implements VehicleConnectPlatformAuditSink {
-  readonly events: PlatformAuditEvent[] = [];
+export interface TeslaAuditEmitter {
+  emit(
+    subjectId: string,
+    eventType: VehicleConnectPlatformAuditEventType,
+    details?: Record<string, unknown>,
+    outcome?: VehicleConnectPlatformAuditEvent["outcome"],
+  ): Promise<void>;
+}
 
-  async emit(
-    subjectKey: string,
-    eventType: VehicleConnectAuditEventTypeName,
-    details: Record<string, string | number | boolean | null> = {},
-  ): Promise<void> {
-    this.events.push({
-      auditId: randomUUID(),
-      subjectKey,
-      eventType,
-      createdAt: new Date().toISOString(),
-      details: { ...details },
-    });
-  }
+function inferOutcome(eventType: string): VehicleConnectPlatformAuditEvent["outcome"] {
+  if (/(failed|invalid)/i.test(eventType)) return "failure";
+  if (/(blocked|violation|rate_limited|denied|unapproved)/i.test(eventType)) return "denied";
+  return "success";
+}
+
+/**
+ * Adapts `PlatformAuditWriter` to the Tesla emit signature. `subjectId` is a participant id, or
+ * "PLATFORM" for events with no participant (recorded as a `system` actor).
+ */
+export function createTeslaAuditEmitter(writer: PlatformAuditWriter, opts: { agencyId?: string } = {}): TeslaAuditEmitter {
+  return {
+    async emit(subjectId, eventType, details = {}, outcome) {
+      await writer.record({
+        eventType,
+        actor: subjectId === "PLATFORM" ? { type: "system", id: "tesla-integration" } : { type: "participant", id: subjectId },
+        outcome: outcome ?? inferOutcome(eventType),
+        agencyId: opts.agencyId,
+        details,
+      });
+    },
+  };
 }

@@ -5,8 +5,8 @@
 import {
   buildPlatformAuditEvent,
   toAgencyAuditProjection,
-  type VcPlatformAuditEvent,
-  type VcPlatformAuditEventType,
+  type VehicleConnectPlatformAuditEvent,
+  type VehicleConnectPlatformAuditEventType,
 } from "rapid-cortex-shared/vehicle-connect/platform";
 import type { AgencyAuditPort, AuditSinkPort, Clock } from "../ports.js";
 import { systemClock } from "../ports.js";
@@ -20,16 +20,16 @@ export interface PlatformAuditWriterDeps {
 }
 
 export interface RecordAuditParams {
-  eventType: VcPlatformAuditEventType;
-  actor: VcPlatformAuditEvent["actor"];
-  outcome: VcPlatformAuditEvent["outcome"];
+  eventType: VehicleConnectPlatformAuditEventType;
+  actor: VehicleConnectPlatformAuditEvent["actor"];
+  outcome: VehicleConnectPlatformAuditEvent["outcome"];
   correlationId?: string;
   agencyId?: string;
   details?: Record<string, unknown>;
 }
 
 export interface PlatformAuditWriter {
-  record(params: RecordAuditParams): Promise<VcPlatformAuditEvent | null>;
+  record(params: RecordAuditParams): Promise<VehicleConnectPlatformAuditEvent | null>;
 }
 
 const defaultWarn = (message: string, fields: Record<string, string>) => console.warn(JSON.stringify({ msg: message, ...fields }));
@@ -39,7 +39,7 @@ export function createPlatformAuditWriter(deps: PlatformAuditWriterDeps): Platfo
   const warn = deps.warn ?? defaultWarn;
   return {
     async record(params) {
-      let event: VcPlatformAuditEvent;
+      let event: VehicleConnectPlatformAuditEvent;
       try {
         event = buildPlatformAuditEvent({ ...params, now: clock.now() });
       } catch (err) {

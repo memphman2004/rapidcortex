@@ -25,7 +25,18 @@
 | D15 | Product naming: "NexCort Vehicle Connect" under "iQ Vision". No repo-wide rename. | docs and new code only | — |
 
 ## Flag migration note
-Earlier drafts and a parallel Tesla workstream use differently named flags. Superseded: `TESLA_INTEGRATION_ENABLED`, `TESLA_NATIVE_NOTIFICATIONS_ENABLED` (listed in `VC_SUPERSEDED_FLAG_NAMES`, never read). **Outside the approved list and to be reconciled before merge** (found in the parallel work, not in this branch): `VEHICLE_CONNECT_TESLA_PUBLIC_KEY_ENABLED`, `VEHICLE_CONNECT_TESLA_OAUTH_LINKING_ENABLED`, `TESLA_LIVE_HTTP_ENABLED`. Each must be mapped onto an approved flag or approved as an addition; none may default on.
+Earlier drafts and the Tesla workstream used differently named flags. Superseded: `TESLA_INTEGRATION_ENABLED`, `TESLA_NATIVE_NOTIFICATIONS_ENABLED` (listed in `VC_SUPERSEDED_FLAG_NAMES`, never read).
+
+Additions to the 18 approved flags (22 total in `VC_FLAG_NAMES`):
+
+| Flag | Status | Role |
+|---|---|---|
+| `TESLA_LIVE_CAMERA_TECHNICALLY_VERIFIED` | **Approved** (2026-11-30) | Records that a Tesla-confirmed camera interface was independently verified. Separate from authorization and activation. |
+| `VEHICLE_CONNECT_TESLA_PUBLIC_KEY_ENABLED` | **Pending founder approval** | Restriction-only switch for public-key hosting and partner registration. |
+| `VEHICLE_CONNECT_TESLA_OAUTH_LINKING_ENABLED` | **Pending founder approval** | Restriction-only switch for Tesla OAuth account linking. |
+| `TESLA_LIVE_HTTP_ENABLED` | **Pending founder approval** | Master switch for ANY outbound Tesla request. `false` means zero external calls. |
+
+All four default OFF, are strict `true`/`1`, can only close a gate (never open one), and are listed in the env templates as `false`. If the three pending flags are not approved they must be removed from `VC_TESLA_INTEGRATION_FLAG_NAMES` and replaced by the approved flags; the gates would then rely on `VEHICLE_CONNECT_TESLA_ENABLED` plus the registry and approval record alone, and the "zero external calls until approved" guarantee would have to come from the approved registry states instead.
 
 ## Object Lock Governance — consequences (read before enabling)
 - Enabling Object Lock on a bucket is **irreversible**; it can only be set at bucket creation (or by enabling on an existing versioned bucket via support-level flow) and cannot be removed.
@@ -35,8 +46,14 @@ Earlier drafts and a parallel Tesla workstream use differently named flags. Supe
 - Legal hold is per version and independent of retention; the purge service reads live state and treats `UNKNOWN` as blocking.
 - Production bucket creation with Object Lock must not occur until this plan is approved (G-MEDIA / G-PROD).
 
-## Parallel-work reconciliation (for merge review)
-The Tesla workstream under `apps/api/src/vehicle-connect/{crypto,handlers,tesla}`, `apps/vehicle-connect`, and `packages/shared/src/vehicle-connect/{flags,schemas,constants,audit-events,index}.ts` is **not** part of this branch and was not edited. Expected overlaps: a second flag reader, `VehicleConnectX` vs `VcX` type names, `packages/shared/package.json` exports, `packages/shared/src/index.ts`. This branch exports only via `rapid-cortex-shared/vehicle-connect/platform`.
+## Parallel-work reconciliation (completed on `integration/vehicle-connect-tesla`)
+The Tesla workstream was merged onto the platform implementation (commits `85c8abf3` snapshot, `74b2c1a3` merge of `feature/vehicle-connect-phase1`, plus the hardening commit that follows). Rules applied:
+
+- The **platform** implementation is the base. Tesla code was ported onto it; nothing was kept in parallel.
+- **One authoritative implementation per shared control**: one flag reader (`readVehicleConnectFlags`), one gate (`resolveVehicleConnectGate`), one approval record schema and workflow, one audit pipeline (`PlatformAuditWriter`), one adapter contract (`ManufacturerAdapter`, Tesla implementation `TeslaManufacturerAdapter`), one consent model.
+- **Canonical naming** is `VehicleConnectX`. The `VcX` names remain only as `@deprecated` aliases in `platform/compat.ts` for in-flight branches. New code must not use them.
+- Removed as duplicates: the Tesla-specific flag reader, `TeslaVehicleAdapter`, the Tesla-specific approval schema and the Tesla audit sink.
+- `rapid-cortex-shared/vehicle-connect` now exports `platform` and `tesla` from one index.
 
 ## Remaining conflicts from the earlier draft (unchanged, informational)
 C6 (`AuthorizationService.canPerform()` vs standalone Vision helpers — agency handler uses an injected `canUseVision`, to be bound to `canRequestVisionAccess`/`canViewVision` and a `vehicleConnect.*` permission in `packages/security`), C7 (role-nav / role-dashboard spec update when the dispatcher tab ships), C8 (`.cursorrules` says Next.js 14; code is 16.3.6), C9 (never edit `scripts/env-api-dev.sh`; it is live production), C10 (monorepo list update on first merge), C12 (template size: run `infra-template-size-check.sh` before wiring into `template.yaml`), C13 (GuardDuty/SCP state in the Org management account must be verified before deploy), C15 (DNS ownership verified by the completed domain bootstrap).

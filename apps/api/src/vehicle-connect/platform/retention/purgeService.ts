@@ -9,9 +9,9 @@
 import {
   VC_PLATFORM_AUDIT_EVENT_TYPES,
   decidePurge,
-  type VcPurgeSkipReason,
-  type VcRetentionCandidate,
-  type VcRetentionConfig,
+  type VehicleConnectPurgeSkipReason,
+  type VehicleConnectRetentionCandidate,
+  type VehicleConnectRetentionConfig,
 } from "rapid-cortex-shared/vehicle-connect/platform";
 import type { Clock, ObjectStorePort, PurgeLedger, RetentionCandidateSource } from "../ports.js";
 import { systemClock } from "../ports.js";
@@ -22,7 +22,7 @@ export interface PurgeServiceDeps {
   store: ObjectStorePort;
   ledger: PurgeLedger;
   audit: PlatformAuditWriter;
-  config: VcRetentionConfig;
+  config: VehicleConnectRetentionConfig;
   clock?: Clock;
 }
 
@@ -34,7 +34,7 @@ export interface PurgeRunOptions {
 
 export type PurgeItemOutcome =
   | { id: string; outcome: "would_delete" | "deleted" | "already_purged" }
-  | { id: string; outcome: "skipped"; reason: VcPurgeSkipReason | "LEGAL_HOLD_LIVE" | "OBJECT_LOCK_LIVE" | "OBJECT_LOCK_UNVERIFIED" | "MAX_ATTEMPTS_REACHED" }
+  | { id: string; outcome: "skipped"; reason: VehicleConnectPurgeSkipReason | "LEGAL_HOLD_LIVE" | "OBJECT_LOCK_LIVE" | "OBJECT_LOCK_UNVERIFIED" | "MAX_ATTEMPTS_REACHED" }
   | { id: string; outcome: "failed"; attempts: number };
 
 export interface PurgeReport {
@@ -54,7 +54,7 @@ const actor = { type: "system" as const, id: "system:vehicle-connect-retention" 
 
 /** Re-verifies live object state for EVERY version. Any unknown value blocks deletion. */
 async function verifyLiveProtection(
-  candidate: VcRetentionCandidate,
+  candidate: VehicleConnectRetentionCandidate,
   store: ObjectStorePort,
   nowMs: number,
 ): Promise<"OK" | "LEGAL_HOLD_LIVE" | "OBJECT_LOCK_LIVE" | "OBJECT_LOCK_UNVERIFIED"> {

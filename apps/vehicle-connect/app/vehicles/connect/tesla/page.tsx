@@ -1,7 +1,7 @@
 import {
   TESLA_PARTNER_DOMAIN,
   buildTeslaVirtualKeyPairingUrl,
-  readVehicleConnectEnvFlags,
+  readVehicleConnectFlags,
 } from "rapid-cortex-shared/vehicle-connect";
 
 interface TeslaConnectPageProps {
@@ -14,7 +14,7 @@ interface TeslaConnectPageProps {
 
 export default async function TeslaConnectStatusPage({ searchParams }: TeslaConnectPageProps) {
   const params = await searchParams;
-  const flags = readVehicleConnectEnvFlags(process.env);
+  const flags = readVehicleConnectFlags(process.env);
   const pairingUrl = buildTeslaVirtualKeyPairingUrl(TESLA_PARTNER_DOMAIN);
 
   return (
@@ -23,7 +23,7 @@ export default async function TeslaConnectStatusPage({ searchParams }: TeslaConn
         Tesla Account Connection
       </h1>
 
-      {!flags.teslaOAuthLinkingEnabled ? (
+      {!flags.VEHICLE_CONNECT_TESLA_OAUTH_LINKING_ENABLED ? (
         <div
           style={{
             backgroundColor: "#1e293b",

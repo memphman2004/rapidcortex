@@ -10,12 +10,12 @@ import {
   evaluateSendEligibility,
   parseInboundKeyword,
   resolveSender,
-  type VcConsentLookup,
-  type VcNotificationChannel,
-  type VcNotificationPurpose,
-  type VcOptOutStatus,
-  type VcPhoneVerification,
-  type VcSenderConfig,
+  type VehicleConnectConsentLookup,
+  type VehicleConnectNotificationChannel,
+  type VehicleConnectNotificationPurpose,
+  type VehicleConnectOptOutStatus,
+  type VehicleConnectPhoneVerification,
+  type VehicleConnectSenderConfig,
 } from "rapid-cortex-shared/vehicle-connect/platform";
 import type { PlatformAuditWriter } from "../audit/platformAuditWriter.js";
 import type { Clock } from "../ports.js";
@@ -24,12 +24,12 @@ import { systemClock } from "../ports.js";
 /** Provider-independent transport (AWS End User Messaging SMS, toll-free, short code, email, push, mock). */
 export interface NotificationProvider {
   readonly kind: "real" | "mock";
-  send(message: { to: string; body: string; originationIdentity?: string; purpose: VcNotificationPurpose; channel: VcNotificationChannel }): Promise<{ providerMessageId: string }>;
+  send(message: { to: string; body: string; originationIdentity?: string; purpose: VehicleConnectNotificationPurpose; channel: VehicleConnectNotificationChannel }): Promise<{ providerMessageId: string }>;
 }
 
 export class MockNotificationProvider implements NotificationProvider {
   readonly kind = "mock" as const;
-  readonly outbox: Array<{ to: string; body: string; purpose: VcNotificationPurpose; providerMessageId: string }> = [];
+  readonly outbox: Array<{ to: string; body: string; purpose: VehicleConnectNotificationPurpose; providerMessageId: string }> = [];
   async send(message: Parameters<NotificationProvider["send"]>[0]) {
     const providerMessageId = `mock-${this.outbox.length + 1}`;
     this.outbox.push({ to: message.to, body: message.body, purpose: message.purpose, providerMessageId });
@@ -39,21 +39,21 @@ export class MockNotificationProvider implements NotificationProvider {
 
 /** Stores are read through ports that may fail; any failure maps to "unknown" and therefore blocks sending. */
 export interface NotificationStores {
-  consent(recipientId: string, purpose: VcNotificationPurpose): Promise<VcConsentLookup>;
-  optOut(phoneE164: string): Promise<VcOptOutStatus>;
+  consent(recipientId: string, purpose: VehicleConnectNotificationPurpose): Promise<VehicleConnectConsentLookup>;
+  optOut(phoneE164: string): Promise<VehicleConnectOptOutStatus>;
   setOptOut(phoneE164: string, optedOut: boolean, at: string): Promise<void>;
-  phoneVerification(recipientId: string): Promise<VcPhoneVerification>;
+  phoneVerification(recipientId: string): Promise<VehicleConnectPhoneVerification>;
   /** Sent count for the rate window; undefined if unavailable. */
   sentInWindow(recipientId: string, windowSeconds: number): Promise<number | undefined>;
   /** Atomically claims the dedupe key. Returns true if newly claimed, false if it already existed. Throws if unavailable. */
   claimDedupe(key: string, ttlSeconds: number): Promise<boolean>;
-  recordDelivery(entry: { providerMessageId: string; recipientId: string; purpose: VcNotificationPurpose; status: "sent" | "delivered" | "failed"; at: string }): Promise<void>;
+  recordDelivery(entry: { providerMessageId: string; recipientId: string; purpose: VehicleConnectNotificationPurpose; status: "sent" | "delivered" | "failed"; at: string }): Promise<void>;
 }
 
 export interface NotifierDeps {
   provider: NotificationProvider;
   stores: NotificationStores;
-  senders: readonly VcSenderConfig[];
+  senders: readonly VehicleConnectSenderConfig[];
   audit: PlatformAuditWriter;
   productionClass: boolean;
   smsEnabled: boolean;
@@ -62,8 +62,8 @@ export interface NotifierDeps {
 }
 
 export interface SendRequest {
-  purpose: VcNotificationPurpose;
-  channel: VcNotificationChannel;
+  purpose: VehicleConnectNotificationPurpose;
+  channel: VehicleConnectNotificationChannel;
   recipientId: string;
   phoneE164: string;
   referenceId: string;
@@ -87,9 +87,9 @@ export async function sendNotification(deps: NotifierDeps, req: SendRequest): Pr
   const clock = deps.clock ?? systemClock;
   const sender = resolveSender(deps.senders, req.purpose, req.channel);
   const [consent, optOut, phoneVerification, sentInWindow] = await Promise.all([
-    safe(() => deps.stores.consent(req.recipientId, req.purpose), "unknown" as VcConsentLookup),
-    safe(() => deps.stores.optOut(req.phoneE164), "unknown" as VcOptOutStatus),
-    safe(() => deps.stores.phoneVerification(req.recipientId), undefined as VcPhoneVerification),
+    safe(() => deps.stores.consent(req.recipientId, req.purpose), "unknown" as VehicleConnectConsentLookup),
+    safe(() => deps.stores.optOut(req.phoneE164), "unknown" as VehicleConnectOptOutStatus),
+    safe(() => deps.stores.phoneVerification(req.recipientId), undefined as VehicleConnectPhoneVerification),
     safe(() => deps.stores.sentInWindow(req.recipientId, deps.rateLimit.windowSeconds), undefined as number | undefined),
   ]);
   const dedupeKey = buildDedupeKey({ purpose: req.purpose, channel: req.channel, recipientId: req.recipientId, referenceId: req.referenceId });

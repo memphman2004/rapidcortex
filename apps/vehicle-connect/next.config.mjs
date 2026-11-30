@@ -24,6 +24,17 @@ const CONTENT_SECURITY_POLICY = [
 const nextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // tsconfig `paths` resolve the shared package to TypeScript source, whose NodeNext-style
+  // `./x.js` relative imports must map back to `./x.ts` under webpack.
+  transpilePackages: ["rapid-cortex-shared"],
+  webpack(config) {
+    config.resolve = config.resolve ?? {};
+    config.resolve.extensionAlias = {
+      ...(config.resolve.extensionAlias ?? {}),
+      ".js": [".ts", ".tsx", ".js"],
+    };
+    return config;
+  },
   async headers() {
     return [
       {

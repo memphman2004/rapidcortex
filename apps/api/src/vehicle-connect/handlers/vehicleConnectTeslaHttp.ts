@@ -14,7 +14,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import { z } from "zod";
 import {
-  readVehicleConnectEnvFlags,
+  readVehicleConnectFlags,
   resolveVehicleConnectGate,
   type VehicleConnectGateContext,
 } from "rapid-cortex-shared/vehicle-connect";
@@ -42,6 +42,8 @@ const bffCallbackBodySchema = z
   .object({
     query: z.record(z.string().optional()),
     browserBindingCookieValue: z.string().min(16).max(512).optional(),
+    /** Participant from the signed-in session cookie, when one accompanies the callback. Must match the state's participant. */
+    sessionParticipantId: z.string().min(8).max(128).optional(),
   })
   .strict();
 
@@ -100,7 +102,7 @@ export function createVehicleConnectTeslaHttpHandler(deps: VehicleConnectTeslaHt
       ? deps.getGateContext()
       : {
           deploymentStage: process.env.DEPLOYMENT_STAGE ?? process.env.STAGE ?? "dev",
-          envFlags: readVehicleConnectEnvFlags(process.env),
+          flags: readVehicleConnectFlags(process.env),
           manufacturer: "tesla",
         };
 
@@ -164,6 +166,7 @@ export function createVehicleConnectTeslaHttpHandler(deps: VehicleConnectTeslaHt
         const result = await deps.oauthService.handleOAuthCallback({
           query: parsed.data.query,
           browserBindingCookieValue: parsed.data.browserBindingCookieValue,
+          expectedParticipantId: parsed.data.sessionParticipantId,
         });
         return jsonResponse(200, result);
       }

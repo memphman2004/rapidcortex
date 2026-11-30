@@ -1,6 +1,6 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { describe, expect, it } from "vitest";
-import { ALL_FLAGS_OFF, defaultDisabledEntitlement, type VcAgencyEntitlement, type VcConsentRecord, type VcFlags, type VcSimulatedVehicle, DEFAULT_CAPABILITY_REGISTRY } from "rapid-cortex-shared/vehicle-connect/platform";
+import { ALL_FLAGS_OFF, defaultDisabledEntitlement, type VehicleConnectAgencyEntitlement, type VehicleConnectConsentRecord, type VehicleConnectFlags, type VehicleConnectSimulatedVehicle, DEFAULT_CAPABILITY_REGISTRY } from "rapid-cortex-shared/vehicle-connect/platform";
 import { createPlatformAuditWriter } from "../audit/platformAuditWriter.js";
 import { MockNotificationProvider } from "../notifications/notifier.js";
 import { FixedClock, MemoryAuditSink } from "../testing/inMemory.js";
@@ -11,7 +11,7 @@ const PARTICIPANT_ISS = "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_P
 const AGENCY_ISS = "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_0z6tA6WBs";
 const CLIENT = "participant-client";
 const now = new Date("2026-06-01T12:00:00.000Z");
-const flags = (over: Partial<Record<keyof VcFlags, boolean>> = {}): VcFlags => ({ ...ALL_FLAGS_OFF, ...over });
+const flags = (over: Partial<Record<keyof VehicleConnectFlags, boolean>> = {}): VehicleConnectFlags => ({ ...ALL_FLAGS_OFF, ...over });
 const FLAGS_ON = flags({ VEHICLE_CONNECT_ENABLED: true, VEHICLE_CONNECT_PUBLIC_PORTAL_ENABLED: true, VEHICLE_CONNECT_REGISTRATION_ENABLED: true, VEHICLE_CONNECT_SIMULATION_ENABLED: true, VEHICLE_CONNECT_SMS_ENABLED: true });
 
 function ev(path: string, method: string, claims: Record<string, unknown> | undefined, body?: unknown): APIGatewayProxyEventV2 {
@@ -27,7 +27,7 @@ const parse = (r: APIGatewayProxyStructuredResultV2) => JSON.parse(r.body ?? "{}
 const pClaims = { sub: "participant-1", iss: PARTICIPANT_ISS, client_id: CLIENT };
 
 function participantDeps(over: Partial<ParticipantHandlerDeps> = {}) {
-  const records: VcConsentRecord[] = [];
+  const records: VehicleConnectConsentRecord[] = [];
   const sink = new MemoryAuditSink();
   const deps: ParticipantHandlerDeps = {
     auth: { issuer: PARTICIPANT_ISS, clientId: CLIENT },
@@ -109,11 +109,11 @@ describe("participant API", () => {
 // ---------------------------------------------------------------- agency
 
 const AGENCY = "/api/vision/vehicle-connect";
-const vehicles: VcSimulatedVehicle[] = [
-  { vehicleId: "veh-1", participantId: "pa-1", lat: 41.9, lon: -91.6, positionAt: now.toISOString(), participating: true, locationConsentGranted: true, phoneVerification: "simulated", phoneE164: "+15555550101" } as VcSimulatedVehicle,
-  { vehicleId: "veh-2", participantId: "pa-2", lat: 41.9, lon: -91.6, positionAt: now.toISOString(), participating: true, locationConsentGranted: false, phoneVerification: "simulated", phoneE164: "+15555550102" } as VcSimulatedVehicle,
+const vehicles: VehicleConnectSimulatedVehicle[] = [
+  { vehicleId: "veh-1", participantId: "pa-1", lat: 41.9, lon: -91.6, positionAt: now.toISOString(), participating: true, locationConsentGranted: true, phoneVerification: "simulated", phoneE164: "+15555550101" } as VehicleConnectSimulatedVehicle,
+  { vehicleId: "veh-2", participantId: "pa-2", lat: 41.9, lon: -91.6, positionAt: now.toISOString(), participating: true, locationConsentGranted: false, phoneVerification: "simulated", phoneE164: "+15555550102" } as VehicleConnectSimulatedVehicle,
 ];
-const entitled = (agencyId: string): VcAgencyEntitlement => ({
+const entitled = (agencyId: string): VehicleConnectAgencyEntitlement => ({
   ...defaultDisabledEntitlement(agencyId),
   enabled: true,
   accessMode: "pilot",

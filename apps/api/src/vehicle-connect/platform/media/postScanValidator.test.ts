@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { VcMediaInspectionReport } from "rapid-cortex-shared/vehicle-connect/platform";
+import type { VehicleConnectMediaInspectionReport } from "rapid-cortex-shared/vehicle-connect/platform";
 import { createPlatformAuditWriter } from "../audit/platformAuditWriter.js";
 import { FixedClock, MemoryAuditSink, MemoryMediaRecords, MemoryObjectStore, MemoryScanResults, StubInspector, sha256Hex } from "../testing/inMemory.js";
 import { streamSha256, validateScannedMedia as validate, type PostScanValidatorDeps, type ValidateOutcome } from "./postScanValidator.js";
@@ -11,7 +11,7 @@ const ingest = { bucket: "vc-ingest-staging", key: "ingest/ag1/req1/ev1/0", vers
 const otherVersion = { ...ingest, versionId: "ver-OTHER" };
 const bytes = new TextEncoder().encode("pretend this is an mp4 file body");
 
-function setup(inspect: Omit<VcMediaInspectionReport, "sha256"> | "throw" = { signatureOk: true, containerOk: true, videoCodecs: ["h264"], audioTrackCount: 0, durationSeconds: 30 }) {
+function setup(inspect: Omit<VehicleConnectMediaInspectionReport, "sha256"> | "throw" = { signatureOk: true, containerOk: true, videoCodecs: ["h264"], audioTrackCount: 0, durationSeconds: 30 }) {
   const store = new MemoryObjectStore();
   store.put(ingest, bytes);
   const scans = new MemoryScanResults();

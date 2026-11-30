@@ -12,7 +12,7 @@ export const VC_ADDON_KEY = "vision.vehicle_connect" as const;
 /** The parent iQ Vision add-on that must also be active. */
 export const VC_PARENT_ADDON_KEY = "vision.iq_vision" as const;
 
-export const vcAgencyEntitlementSchema = z.object({
+export const vehicleConnectAgencyEntitlementSchema = z.object({
   agencyId: z.string().min(1),
   /** Master switch for the agency. Default false. */
   enabled: z.boolean().default(false),
@@ -35,14 +35,14 @@ export const vcAgencyEntitlementSchema = z.object({
   updatedAt: z.string().datetime().optional(),
   updatedBy: z.string().optional(),
 });
-export type VcAgencyEntitlement = z.infer<typeof vcAgencyEntitlementSchema>;
+export type VehicleConnectAgencyEntitlement = z.infer<typeof vehicleConnectAgencyEntitlementSchema>;
 
 /** Used when no entitlement record exists. Everything denied. */
-export function defaultDisabledEntitlement(agencyId: string): VcAgencyEntitlement {
-  return vcAgencyEntitlementSchema.parse({ agencyId });
+export function defaultDisabledEntitlement(agencyId: string): VehicleConnectAgencyEntitlement {
+  return vehicleConnectAgencyEntitlementSchema.parse({ agencyId });
 }
 
-export type VcEntitlementNeed =
+export type VehicleConnectEntitlementNeed =
   | { kind: "access" }
   | { kind: "recordedFootage" }
   | { kind: "liveVideo" }
@@ -51,7 +51,7 @@ export type VcEntitlementNeed =
   | { kind: "assistanceRequest"; usedThisMonth: number }
   | { kind: "storage"; usedGb: number; additionalGb: number };
 
-export type VcEntitlementDecision =
+export type VehicleConnectEntitlementDecision =
   | { allowed: true }
   | {
       allowed: false;
@@ -73,13 +73,13 @@ export function evaluateAgencyEntitlement(params: {
   addonEnabled: boolean | undefined;
   parentAddonEnabled: boolean | undefined;
   entitlement: unknown;
-  need: VcEntitlementNeed;
+  need: VehicleConnectEntitlementNeed;
   now?: Date;
-}): VcEntitlementDecision {
+}): VehicleConnectEntitlementDecision {
   if (params.addonEnabled !== true) return { allowed: false, reason: "ADDON_NOT_ENABLED" };
   if (params.parentAddonEnabled !== true) return { allowed: false, reason: "PARENT_ADDON_NOT_ENABLED" };
   if (!params.entitlement) return { allowed: false, reason: "ENTITLEMENT_MISSING" };
-  const parsed = vcAgencyEntitlementSchema.safeParse(params.entitlement);
+  const parsed = vehicleConnectAgencyEntitlementSchema.safeParse(params.entitlement);
   if (!parsed.success) return { allowed: false, reason: "ENTITLEMENT_MISSING" };
   const e = parsed.data;
   if (!e.enabled || e.accessMode === "none") return { allowed: false, reason: "ENTITLEMENT_DISABLED" };

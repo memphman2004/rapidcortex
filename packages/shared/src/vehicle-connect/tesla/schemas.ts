@@ -5,69 +5,8 @@ import {
   TESLA_PUBLIC_KEY_WELL_KNOWN_PATH,
 } from "./constants.js";
 
-export const vehicleConnectManufacturerSchema = z.enum([
-  "tesla",
-  "manual",
-  "mock",
-]);
-export type VehicleConnectManufacturer = z.infer<typeof vehicleConnectManufacturerSchema>;
-
-export const capabilityStateSchema = z.enum([
-  "unsupported",
-  "pending_investigation",
-  "pending_manufacturer_approval",
-  "development",
-  "testing",
-  "available",
-  "temporarily_unavailable",
-  "disabled",
-]);
-export type CapabilityState = z.infer<typeof capabilityStateSchema>;
-
-export const vehicleConnectCapabilitySchema = z.enum([
-  "accountLinking",
-  "vehicleDiscovery",
-  "gpsLocation",
-  "parkedStatus",
-  "fleetTelemetry",
-  "liveExteriorVideo",
-  "recordedVideoRetrieval",
-  "multipleCameraAngles",
-  "nativeVehicleNotifications",
-  "manufacturerAppNotifications",
-]);
-export type VehicleConnectCapability = z.infer<typeof vehicleConnectCapabilitySchema>;
-
-/**
- * Dual-control ManufacturerApprovalRecord (ADR-VC-004).
- * Independent of environment feature flags: emergency Tesla operations NEVER execute
- * without an active, unrevoked, unexpired dual-control approval record on file.
- */
-export const manufacturerApprovalRecordSchema = z
-  .object({
-    approvalId: z.string().trim().min(1).max(128),
-    manufacturer: vehicleConnectManufacturerSchema,
-    capabilities: z.array(vehicleConnectCapabilitySchema).min(1),
-    regions: z.array(z.string().trim().min(2).max(32)).min(1),
-    emergencyUseAuthorized: z.boolean(),
-    /** Manufacturer written authorization reference / contract identifier. */
-    agreementRef: z.string().trim().min(3).max(256),
-    /** Hex-encoded SHA-256 digest of the signed manufacturer authorization document. */
-    agreementSha256: z.string().regex(/^[a-f0-9]{64}$/i, "agreementSha256 must be 64 hex chars"),
-    approvedBy: z.string().trim().min(1).max(128),
-    secondApprover: z.string().trim().min(1).max(128),
-    approvedAt: z.string().datetime(),
-    expiresAt: z.string().datetime().nullable().optional(),
-    revokedAt: z.string().datetime().nullable().optional(),
-    revokedReason: z.string().trim().max(512).nullable().optional(),
-    documentationUrl: z.string().url().optional(),
-  })
-  .refine((r) => r.approvedBy !== r.secondApprover, {
-    message: "Dual control requires approvedBy and secondApprover to be distinct principals",
-    path: ["secondApprover"],
-  });
-
-export type ManufacturerApprovalRecord = z.infer<typeof manufacturerApprovalRecordSchema>;
+// Manufacturer, capability, capability-state and ManufacturerApprovalRecord definitions live in
+// `../platform/registry.ts` (single authoritative implementation). Nothing is redefined here.
 
 const httpsOriginSchema = z
   .string()

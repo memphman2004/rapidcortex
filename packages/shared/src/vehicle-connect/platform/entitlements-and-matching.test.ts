@@ -5,12 +5,12 @@ import {
   haversineMeters,
   matchSimulatedVehicles,
   toAgencyCandidateView,
-  vcAgencyEntitlementSchema,
-  type VcSimulatedVehicle,
+  vehicleConnectAgencyEntitlementSchema,
+  type VehicleConnectSimulatedVehicle,
 } from "./index.js";
 
 const now = new Date("2026-06-01T12:00:00.000Z");
-const full = vcAgencyEntitlementSchema.parse({
+const full = vehicleConnectAgencyEntitlementSchema.parse({
   agencyId: "ag1",
   enabled: true,
   accessMode: "full",
@@ -51,7 +51,7 @@ describe("agency entitlement", () => {
   });
 });
 
-const veh = (over: Partial<VcSimulatedVehicle>): VcSimulatedVehicle => ({
+const veh = (over: Partial<VehicleConnectSimulatedVehicle>): VehicleConnectSimulatedVehicle => ({
   vehicleId: "v1",
   participantId: "p1",
   lat: 41.6611,

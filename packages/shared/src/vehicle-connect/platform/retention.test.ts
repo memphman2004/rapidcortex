@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { VC_RETENTION_CATEGORIES, decidePurge, ttlMayDelete, type VcRetentionConfig } from "./index.js";
+import { VC_RETENTION_CATEGORIES, decidePurge, ttlMayDelete, type VehicleConnectRetentionConfig } from "./index.js";
 
 const now = new Date("2026-06-30T00:00:00.000Z");
 const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString();
 const ver = [{ bucket: "bkt-xyz", key: "k", versionId: "v1" }];
-const config: VcRetentionConfig = {
+const config: VehicleConnectRetentionConfig = {
   agencyEvidencePolicies: [
     { agencyId: "ag1", retainDays: 365, objectLockMode: "GOVERNANCE", approvedBy: "records-officer", approvedAt: "2026-01-01T00:00:00.000Z" },
   ],

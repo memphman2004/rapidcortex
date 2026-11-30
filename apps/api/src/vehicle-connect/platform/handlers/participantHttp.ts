@@ -6,12 +6,12 @@ import type { APIGatewayProxyEventV2, APIGatewayProxyHandlerV2 } from "aws-lambd
 import {
   VC_PERMITTED_MEDIA_NOTICE,
   VC_PLATFORM_AUDIT_EVENT_TYPES,
-  resolveVcGate,
+  resolveVehicleConnectGate,
   validateUploadDeclaration,
-  vcConsentUpdateSchema,
-  vcMediaDeclarationRequestSchema,
-  type VcConsentRecord,
-  type VcFlags,
+  vehicleConnectConsentUpdateSchema,
+  vehicleConnectMediaDeclarationRequestSchema,
+  type VehicleConnectConsentRecord,
+  type VehicleConnectFlags,
 } from "rapid-cortex-shared/vehicle-connect/platform";
 import type { PlatformAuditWriter } from "../audit/platformAuditWriter.js";
 import type { Clock } from "../ports.js";
@@ -22,13 +22,13 @@ import { authenticateParticipant, type ParticipantAuthConfig } from "./participa
 export const PARTICIPANT_API_PREFIX = "/api/vehicle-connect/participant";
 
 export interface ParticipantConsentStore {
-  append(record: VcConsentRecord): Promise<void>;
-  list(participantId: string): Promise<VcConsentRecord[]>;
+  append(record: VehicleConnectConsentRecord): Promise<void>;
+  list(participantId: string): Promise<VehicleConnectConsentRecord[]>;
 }
 
 export interface ParticipantHandlerDeps {
   auth: ParticipantAuthConfig | undefined;
-  flags: () => VcFlags;
+  flags: () => VehicleConnectFlags;
   stage: string | undefined;
   killSwitchGlobal?: () => boolean;
   consents: ParticipantConsentStore;
@@ -49,7 +49,7 @@ export function createParticipantHandler(deps: ParticipantHandlerDeps): APIGatew
     const participantId = auth.identity.participantId;
 
     // 2. Feature gate on the server, parent flag first. Fails closed.
-    const gate = resolveVcGate("registration", {
+    const gate = resolveVehicleConnectGate("registration", {
       flags: deps.flags(),
       deploymentStage: deps.stage,
       killSwitches: { global: deps.killSwitchGlobal?.() ?? false },
@@ -73,9 +73,9 @@ export function createParticipantHandler(deps: ParticipantHandlerDeps): APIGatew
       if (method === "PUT" && path === "me/consents") {
         const body = parseJsonBody(event);
         if (!body.ok) return fail(400, "Invalid JSON", cid);
-        const parsed = vcConsentUpdateSchema.safeParse(body.value);
+        const parsed = vehicleConnectConsentUpdateSchema.safeParse(body.value);
         if (!parsed.success) return fail(400, "Validation failed", cid, { fieldErrors: parsed.error.flatten().fieldErrors });
-        const record: VcConsentRecord = { participantId, ...parsed.data, recordedAt: clock.now().toISOString(), source: "portal" };
+        const record: VehicleConnectConsentRecord = { participantId, ...parsed.data, recordedAt: clock.now().toISOString(), source: "portal" };
         await deps.consents.append(record);
         await deps.audit.record({
           eventType: parsed.data.granted ? VC_PLATFORM_AUDIT_EVENT_TYPES.CONSENT_CHANGED : VC_PLATFORM_AUDIT_EVENT_TYPES.CONSENT_REVOKED,
@@ -90,7 +90,7 @@ export function createParticipantHandler(deps: ParticipantHandlerDeps): APIGatew
       if (method === "POST" && path === "media/declarations") {
         const body = parseJsonBody(event);
         if (!body.ok) return fail(400, "Invalid JSON", cid);
-        const parsed = vcMediaDeclarationRequestSchema.safeParse(body.value);
+        const parsed = vehicleConnectMediaDeclarationRequestSchema.safeParse(body.value);
         if (!parsed.success) {
           return fail(400, "Validation failed", cid, { notice: VC_PERMITTED_MEDIA_NOTICE, fieldErrors: parsed.error.flatten().fieldErrors });
         }

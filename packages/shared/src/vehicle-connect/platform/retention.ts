@@ -22,17 +22,17 @@ export const VC_RETENTION_CATEGORIES = [
   "audit_record",
   "derived_preview",
 ] as const;
-export type VcRetentionCategory = (typeof VC_RETENTION_CATEGORIES)[number];
+export type VehicleConnectRetentionCategory = (typeof VC_RETENTION_CATEGORIES)[number];
 
 /** Categories whose deletion must never be left to DynamoDB TTL alone. */
-export const VC_TTL_FORBIDDEN_CATEGORIES: readonly VcRetentionCategory[] = [
+export const VC_TTL_FORBIDDEN_CATEGORIES: readonly VehicleConnectRetentionCategory[] = [
   "accepted_evidence",
   "evidence_legal_hold",
   "audit_record",
   "quarantined_media",
 ];
 
-export function ttlMayDelete(category: VcRetentionCategory): boolean {
+export function ttlMayDelete(category: VehicleConnectRetentionCategory): boolean {
   return !VC_TTL_FORBIDDEN_CATEGORIES.includes(category);
 }
 
@@ -42,7 +42,7 @@ export function ttlMayDelete(category: VcRetentionCategory): boolean {
  * Evidence and audit have no default window here by design.
  */
 export const VC_PLATFORM_RETENTION_DEFAULT_DAYS: Readonly<
-  Partial<Record<VcRetentionCategory, number>>
+  Partial<Record<VehicleConnectRetentionCategory, number>>
 > = {
   temporary_assistance_request: 7,
   expired_notification_link: 1,
@@ -52,7 +52,7 @@ export const VC_PLATFORM_RETENTION_DEFAULT_DAYS: Readonly<
   derived_preview: 30,
 };
 
-export const vcAgencyEvidenceRetentionPolicySchema = z.object({
+export const vehicleConnectAgencyEvidenceRetentionPolicySchema = z.object({
   agencyId: z.string().min(1),
   /** Required. There is no default. */
   retainDays: z.number().int().min(1).max(36500),
@@ -61,9 +61,9 @@ export const vcAgencyEvidenceRetentionPolicySchema = z.object({
   approvedBy: z.string().min(1),
   approvedAt: z.string().datetime(),
 });
-export type VcAgencyEvidenceRetentionPolicy = z.infer<typeof vcAgencyEvidenceRetentionPolicySchema>;
+export type VehicleConnectAgencyEvidenceRetentionPolicy = z.infer<typeof vehicleConnectAgencyEvidenceRetentionPolicySchema>;
 
-export const vcRetentionCandidateSchema = z.object({
+export const vehicleConnectRetentionCandidateSchema = z.object({
   id: z.string().min(1),
   category: z.enum(VC_RETENTION_CATEGORIES),
   createdAt: z.string().datetime(),
@@ -77,9 +77,9 @@ export const vcRetentionCandidateSchema = z.object({
     .array(z.object({ bucket: z.string().min(3), key: z.string().min(1), versionId: z.string().min(1) }))
     .optional(),
 });
-export type VcRetentionCandidate = z.infer<typeof vcRetentionCandidateSchema>;
+export type VehicleConnectRetentionCandidate = z.infer<typeof vehicleConnectRetentionCandidateSchema>;
 
-export type VcPurgeSkipReason =
+export type VehicleConnectPurgeSkipReason =
   | "CANDIDATE_INVALID"
   | "LEGAL_HOLD"
   | "OBJECT_LOCK_ACTIVE"
@@ -91,19 +91,19 @@ export type VcPurgeSkipReason =
   | "CATEGORY_NOT_PURGEABLE"
   | "VERSIONS_MISSING";
 
-export type VcPurgeDecision =
+export type VehicleConnectPurgeDecision =
   | { action: "delete"; reason: "RETENTION_ELAPSED" }
-  | { action: "skip"; reason: VcPurgeSkipReason };
+  | { action: "skip"; reason: VehicleConnectPurgeSkipReason };
 
-export interface VcRetentionConfig {
+export interface VehicleConnectRetentionConfig {
   /** Overrides for platform category windows (days). */
-  platformDays?: Readonly<Partial<Record<VcRetentionCategory, number>>>;
+  platformDays?: Readonly<Partial<Record<VehicleConnectRetentionCategory, number>>>;
   /** Explicit per-agency evidence policies. */
-  agencyEvidencePolicies?: readonly VcAgencyEvidenceRetentionPolicy[];
+  agencyEvidencePolicies?: readonly VehicleConnectAgencyEvidenceRetentionPolicy[];
 }
 
 /** Categories that are backed by S3 object versions and therefore need explicit version deletion. */
-const S3_BACKED: ReadonlySet<VcRetentionCategory> = new Set([
+const S3_BACKED: ReadonlySet<VehicleConnectRetentionCategory> = new Set([
   "incomplete_upload",
   "rejected_media",
   "quarantined_media",
@@ -122,10 +122,10 @@ function addDays(iso: string, days: number): number {
  */
 export function decidePurge(
   rawCandidate: unknown,
-  config: VcRetentionConfig,
+  config: VehicleConnectRetentionConfig,
   now: Date = new Date(),
-): VcPurgeDecision {
-  const parsed = vcRetentionCandidateSchema.safeParse(rawCandidate);
+): VehicleConnectPurgeDecision {
+  const parsed = vehicleConnectRetentionCandidateSchema.safeParse(rawCandidate);
   if (!parsed.success) return { action: "skip", reason: "CANDIDATE_INVALID" };
   const c = parsed.data;
   const nowMs = now.getTime();

@@ -7,13 +7,13 @@ import {
   evaluateInspectionReport,
   mapGuardDutyScanStatus,
   validateUploadDeclaration,
-  type VcMediaInspectionReport,
-  type VcMediaState,
+  type VehicleConnectMediaInspectionReport,
+  type VehicleConnectMediaState,
 } from "./index.js";
 
 const v1 = { bucket: "ingest-b", key: "ingest/a/1", versionId: "ver-1" };
 const v2 = { ...v1, versionId: "ver-2" };
-const goodReport: VcMediaInspectionReport = {
+const goodReport: VehicleConnectMediaInspectionReport = {
   signatureOk: true,
   containerOk: true,
   videoCodecs: ["h264"],
@@ -42,7 +42,7 @@ describe("media state machine", () => {
     }
   });
   it("AVAILABLE is reachable only via VALIDATION_PENDING", () => {
-    const into = VC_MEDIA_STATES.filter((from: VcMediaState) => canTransitionMedia(from, "AVAILABLE"));
+    const into = VC_MEDIA_STATES.filter((from: VehicleConnectMediaState) => canTransitionMedia(from, "AVAILABLE"));
     expect(into).toEqual(["VALIDATION_PENDING"]);
   });
   it("cannot skip the scan", () => {
@@ -87,7 +87,7 @@ describe("post-scan inspection decision", () => {
     [{ durationSeconds: 99999 }, "DURATION_EXCEEDS_LIMIT"],
     [{ sha256: "xyz" }, "HASH_INVALID"],
   ])("rejects %j as %s", (over, code) => {
-    expect(evaluateInspectionReport({ ...goodReport, ...over } as VcMediaInspectionReport)).toMatchObject({ eligible: false, code });
+    expect(evaluateInspectionReport({ ...goodReport, ...over } as VehicleConnectMediaInspectionReport)).toMatchObject({ eligible: false, code });
   });
   it("never leaks scan or threat detail in participant messages", () => {
     const d = evaluateInspectionReport({ ...goodReport, containerOk: false });

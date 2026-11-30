@@ -279,4 +279,53 @@ else
   echo "NOTE: rapid-cortex-staging is not complete yet — Cognito exports will populate after the first successful API deploy." >&2
 fi
 
+# --- Vehicle Connect / Tesla (ADR-VC-004: every flag defaults OFF; unset = OFF) ---
+# Server-enforced and fail-closed. A flag never grants authorization by itself: gates also require the
+# capability registry, a dual-control ManufacturerApprovalRecord, consent, and (production-class stages) a
+# human VC-PROD-APPROVAL reference. Do not set any of these to true outside an approved local/staging test.
+# Parent switch for every Vehicle Connect feature
+export VEHICLE_CONNECT_ENABLED=false
+# Public participant portal (connect.nexcortiq.us)
+export VEHICLE_CONNECT_PUBLIC_PORTAL_ENABLED=false
+# Simulation / mock manufacturer data only
+export VEHICLE_CONNECT_SIMULATION_ENABLED=false
+# Participant registration
+export VEHICLE_CONNECT_REGISTRATION_ENABLED=false
+# Participant SMS notifications
+export VEHICLE_CONNECT_SMS_ENABLED=false
+# Participant email notifications
+export VEHICLE_CONNECT_EMAIL_ENABLED=false
+# Participant PWA notifications
+export VEHICLE_CONNECT_PWA_ENABLED=false
+# Manual footage upload (independent of any manufacturer approval)
+export VEHICLE_CONNECT_MANUAL_UPLOAD_ENABLED=false
+# Recorded-video handling (never labels recorded footage as live)
+export VEHICLE_CONNECT_RECORDED_VIDEO_ENABLED=false
+# Live video (any manufacturer)
+export VEHICLE_CONNECT_LIVE_VIDEO_ENABLED=false
+# Responder sharing of reviewed media
+export VEHICLE_CONNECT_RESPONDER_SHARING_ENABLED=false
+# Manufacturer-sourced location
+export VEHICLE_CONNECT_MANUFACTURER_LOCATION_ENABLED=false
+# Native in-vehicle notifications
+export VEHICLE_CONNECT_NATIVE_NOTIFICATIONS_ENABLED=false
+# Tesla manufacturer integration (parent for all Tesla features)
+export VEHICLE_CONNECT_TESLA_ENABLED=false
+# Written Tesla emergency-use authorization is recorded. Never overrides the approval record or consent
+export TESLA_EMERGENCY_USE_APPROVED=false
+# Fleet Telemetry (preparation only; nothing is configured)
+export TESLA_TELEMETRY_ENABLED=false
+# Tesla live exterior camera
+export TESLA_LIVE_VIDEO_ENABLED=false
+# Direct Tesla recording retrieval (stays unmapped)
+export TESLA_RECORDED_VIDEO_API_ENABLED=false
+# Set true ONLY after Tesla confirms an officially supported camera interface and it is independently verified
+export TESLA_LIVE_CAMERA_TECHNICALLY_VERIFIED=false
+# PENDING FOUNDER APPROVAL: Tesla public-key hosting and partner registration
+export VEHICLE_CONNECT_TESLA_PUBLIC_KEY_ENABLED=false
+# PENDING FOUNDER APPROVAL: Tesla OAuth account linking
+export VEHICLE_CONNECT_TESLA_OAUTH_LINKING_ENABLED=false
+# PENDING FOUNDER APPROVAL: allows ANY outbound request to Tesla. false = zero external calls
+export TESLA_LIVE_HTTP_ENABLED=false
+
 echo "✅ Staging API env ready — MANAGE_API_DOMAIN_DNS=${MANAGE_API_DOMAIN_DNS} API_SUBDOMAIN_PREFIX=${API_SUBDOMAIN_PREFIX} CAD_WRITEBACK_ENABLED=${CAD_WRITEBACK_ENABLED}"

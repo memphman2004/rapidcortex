@@ -12,7 +12,7 @@
 import { createHmac, createVerify, timingSafeEqual } from "node:crypto";
 import {
   TESLA_ALLOWED_ORIGIN,
-  readVehicleConnectEnvFlags,
+  readVehicleConnectFlags,
   type VehicleConnectGateContext,
 } from "rapid-cortex-shared/vehicle-connect";
 
@@ -37,7 +37,7 @@ export function getVehicleConnectGateContextFromEnv(
 ): VehicleConnectGateContext {
   return {
     deploymentStage: env.DEPLOYMENT_STAGE ?? env.STAGE ?? "dev",
-    envFlags: readVehicleConnectEnvFlags(env),
+    flags: readVehicleConnectFlags(env),
     manufacturer: "tesla",
   };
 }

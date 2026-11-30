@@ -14,11 +14,11 @@ export const VC_PRODUCTION_HOST = "connect.nexcortiq.us" as const;
 export const VC_STAGING_HOST = "connect-staging.nexcortiq.us" as const;
 export const VC_FORBIDDEN_HOSTS = ["connect-dev.nexcortiq.us"] as const;
 
-export type VcStage = "local" | "test" | "staging" | "dev" | "prod" | "pilot";
+export type VehicleConnectStage = "local" | "test" | "staging" | "dev" | "prod" | "pilot";
 
 const NON_PRODUCTION_STAGES: ReadonlySet<string> = new Set(["local", "test", "staging"]);
 
-export interface VcStageClassification {
+export interface VehicleConnectStageClassification {
   stage: string;
   /** True for dev (live production), prod, pilot and every unknown value. */
   productionClass: boolean;
@@ -26,7 +26,7 @@ export interface VcStageClassification {
   simulationPermitted: boolean;
 }
 
-export function classifyStage(rawStage: string | undefined | null): VcStageClassification {
+export function classifyStage(rawStage: string | undefined | null): VehicleConnectStageClassification {
   const stage = (rawStage ?? "").trim().toLowerCase();
   const isNonProd = NON_PRODUCTION_STAGES.has(stage);
   return { stage, productionClass: !isNonProd, simulationPermitted: isNonProd };
@@ -42,7 +42,7 @@ export function expectedHostForStage(rawStage: string | undefined | null): strin
 /** Explicit, human-issued approval reference required for any production-class deployment. */
 export const VC_PRODUCTION_APPROVAL_PATTERN = /^VC-PROD-APPROVAL-\d{4}-\d{2}-\d{2}-[A-Z0-9]{6,}$/;
 
-export interface VcEnvironmentCheckInput {
+export interface VehicleConnectEnvironmentCheckInput {
   stage: string | undefined;
   /** Public hostname the deployment will serve. */
   host?: string;
@@ -56,14 +56,14 @@ export interface VcEnvironmentCheckInput {
   resourceNames?: readonly string[];
 }
 
-export type VcEnvironmentCheckResult =
-  | { ok: true; classification: VcStageClassification }
-  | { ok: false; classification: VcStageClassification; violations: string[] };
+export type VehicleConnectEnvironmentCheckResult =
+  | { ok: true; classification: VehicleConnectStageClassification }
+  | { ok: false; classification: VehicleConnectStageClassification; violations: string[] };
 
 /**
  * Evaluates deployment/runtime safeguards. Returns every violation so operators see the whole picture.
  */
-export function checkVehicleConnectEnvironment(input: VcEnvironmentCheckInput): VcEnvironmentCheckResult {
+export function checkVehicleConnectEnvironment(input: VehicleConnectEnvironmentCheckInput): VehicleConnectEnvironmentCheckResult {
   const classification = classifyStage(input.stage);
   const violations: string[] = [];
   const host = input.host?.trim().toLowerCase();
@@ -104,7 +104,7 @@ export function checkVehicleConnectEnvironment(input: VcEnvironmentCheckInput): 
 }
 
 /** Throws on any violation. Call at Lambda cold start and in deploy tooling. */
-export function assertVehicleConnectEnvironment(input: VcEnvironmentCheckInput): VcStageClassification {
+export function assertVehicleConnectEnvironment(input: VehicleConnectEnvironmentCheckInput): VehicleConnectStageClassification {
   const result = checkVehicleConnectEnvironment(input);
   if (!result.ok) {
     throw new Error(`Vehicle Connect environment safeguard failed: ${result.violations.join("; ")}`);

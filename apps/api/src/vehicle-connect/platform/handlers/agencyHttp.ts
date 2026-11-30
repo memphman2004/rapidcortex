@@ -12,14 +12,14 @@ import {
   evaluateAgencyEntitlement,
   matchSimulatedVehicles,
   renderAssistanceRequestText,
-  resolveVcGate,
+  resolveVehicleConnectGate,
   toAgencyCandidateView,
-  vcSimulatedAssistanceRequestSchema,
-  vcSimulatedMatchRequestSchema,
-  type VcAgencyEntitlement,
-  type VcCapabilityRegistry,
-  type VcFlags,
-  type VcSimulatedVehicle,
+  vehicleConnectSimulatedAssistanceRequestSchema,
+  vehicleConnectSimulatedMatchRequestSchema,
+  type VehicleConnectAgencyEntitlement,
+  type VehicleConnectCapabilityRegistry,
+  type VehicleConnectFlags,
+  type VehicleConnectSimulatedVehicle,
 } from "rapid-cortex-shared/vehicle-connect/platform";
 import type { PlatformAuditWriter } from "../audit/platformAuditWriter.js";
 import type { Clock } from "../ports.js";
@@ -42,16 +42,16 @@ export interface AgencyHandlerDeps {
   /** Existing `AuthorizationService`-backed check (canRequestVisionAccess / canViewVision). */
   canUseVision: (caller: AgencyCaller, mode: "request" | "view") => boolean;
   participantIssuer: string | undefined;
-  flags: () => VcFlags;
+  flags: () => VehicleConnectFlags;
   stage: string | undefined;
-  registry: VcCapabilityRegistry;
+  registry: VehicleConnectCapabilityRegistry;
   killSwitches?: () => { global?: boolean; agencies?: Record<string, boolean> };
   /** Existing tenant add-on state for the agency (`requireAddon` data). */
   addonState: (agencyId: string) => Promise<{ vehicleConnect: boolean | undefined; iqVision: boolean | undefined }>;
-  entitlement: (agencyId: string) => Promise<VcAgencyEntitlement | undefined>;
+  entitlement: (agencyId: string) => Promise<VehicleConnectAgencyEntitlement | undefined>;
   usage: (agencyId: string) => Promise<{ assistanceRequestsThisMonth: number }>;
   simulation: {
-    vehicles: () => Promise<VcSimulatedVehicle[]>;
+    vehicles: () => Promise<VehicleConnectSimulatedVehicle[]>;
     pseudonymKey: string;
   };
   notifier: Omit<NotifierDeps, "audit" | "clock">;
@@ -96,7 +96,7 @@ export function createAgencyHandler(deps: AgencyHandlerDeps): APIGatewayProxyHan
 
       if (method === "GET" && path === "status") {
         const features: Record<string, boolean> = {};
-        for (const f of VC_FEATURES) features[f] = resolveVcGate(f, gateCtx).allowed;
+        for (const f of VC_FEATURES) features[f] = resolveVehicleConnectGate(f, gateCtx).allowed;
         return ok(
           {
             features,
@@ -107,14 +107,14 @@ export function createAgencyHandler(deps: AgencyHandlerDeps): APIGatewayProxyHan
         );
       }
 
-      const simulationOk = resolveVcGate("simulation", gateCtx);
+      const simulationOk = resolveVehicleConnectGate("simulation", gateCtx);
       if (method === "POST" && (path === "simulation/matches" || path === "simulation/assistance-requests")) {
         if (!simulationOk.allowed || !access.allowed) return fail(503, "Vehicle Connect is not available.", cid);
         const body = parseJsonBody(event);
         if (!body.ok) return fail(400, "Invalid JSON", cid);
 
         if (path === "simulation/matches") {
-          const parsed = vcSimulatedMatchRequestSchema.safeParse(body.value);
+          const parsed = vehicleConnectSimulatedMatchRequestSchema.safeParse(body.value);
           if (!parsed.success) return fail(400, "Validation failed", cid, { fieldErrors: parsed.error.flatten().fieldErrors });
           const vehicles = await deps.simulation.vehicles();
           const matches = matchSimulatedVehicles(vehicles, { incidentLat: parsed.data.incidentLat, incidentLon: parsed.data.incidentLon, radiusMeters: parsed.data.radiusMeters, maxPositionAgeSeconds: 300, now: clock.now() }, deps.simulation.pseudonymKey);
@@ -129,7 +129,7 @@ export function createAgencyHandler(deps: AgencyHandlerDeps): APIGatewayProxyHan
           return ok({ simulated: true, candidates: matches.map(toAgencyCandidateView) }, cid);
         }
 
-        const parsed = vcSimulatedAssistanceRequestSchema.safeParse(body.value);
+        const parsed = vehicleConnectSimulatedAssistanceRequestSchema.safeParse(body.value);
         if (!parsed.success) return fail(400, "Validation failed", cid, { fieldErrors: parsed.error.flatten().fieldErrors });
         const limit = baseEntitlement({ kind: "assistanceRequest", usedThisMonth: usage.assistanceRequestsThisMonth });
         if (!limit.allowed) return fail(429, "Assistance request limit reached.", cid);

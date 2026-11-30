@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_FLAGS_OFF, DEFAULT_CAPABILITY_REGISTRY, type VcFlags, type VcGateContext } from "rapid-cortex-shared/vehicle-connect/platform";
+import { ALL_FLAGS_OFF, DEFAULT_CAPABILITY_REGISTRY, type VehicleConnectFlags, type VehicleConnectGateContext } from "rapid-cortex-shared/vehicle-connect/platform";
 import { createPlatformAuditWriter } from "../audit/platformAuditWriter.js";
 import { MemoryAuditSink } from "../testing/inMemory.js";
 import { DisabledTeslaAdapter, withEnforcement, type AdapterCallContext } from "./adapter.js";
@@ -7,8 +7,8 @@ import { MockTeslaAdapter, createAdapterFor } from "./mockTeslaAdapter.js";
 
 const ctx: AdapterCallContext = { participantId: "p1", agencyId: "ag1", correlationId: "vc-corr-00000001" };
 const fixtures = { vehicles: [{ vehicleId: "v1", make: "Tesla", model: "Y", year: 2024, lat: 41.9, lon: -91.6 }] };
-const flags = (over: Partial<Record<keyof VcFlags, boolean>>): VcFlags => ({ ...ALL_FLAGS_OFF, ...over });
-const gate = (over: Partial<VcGateContext>) => async (): Promise<VcGateContext> => ({ flags: ALL_FLAGS_OFF, deploymentStage: "staging", agencyId: "ag1", agencyEntitled: true, registry: DEFAULT_CAPABILITY_REGISTRY, ...over });
+const flags = (over: Partial<Record<keyof VehicleConnectFlags, boolean>>): VehicleConnectFlags => ({ ...ALL_FLAGS_OFF, ...over });
+const gate = (over: Partial<VehicleConnectGateContext>) => async (): Promise<VehicleConnectGateContext> => ({ flags: ALL_FLAGS_OFF, deploymentStage: "staging", agencyId: "ag1", agencyEntitled: true, registry: DEFAULT_CAPABILITY_REGISTRY, ...over });
 
 function setup(adapter = new MockTeslaAdapter(fixtures), g = gate({})) {
   const sink = new MemoryAuditSink();

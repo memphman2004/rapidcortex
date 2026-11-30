@@ -5,15 +5,15 @@ import {
   parseInboundKeyword,
   renderAssistanceRequestText,
   resolveSender,
-  type VcSenderConfig,
-  type VcSendEligibilityInput,
+  type VehicleConnectSenderConfig,
+  type VehicleConnectSendEligibilityInput,
 } from "./index.js";
 
-const approvedSender: VcSenderConfig = { purpose: "assistance_request", channel: "sms", originationIdentity: "+15555550100", registrationStatus: "approved" };
-const otpSender: VcSenderConfig = { purpose: "authentication_otp", channel: "sms", originationIdentity: "+15555550101", registrationStatus: "approved" };
+const approvedSender: VehicleConnectSenderConfig = { purpose: "assistance_request", channel: "sms", originationIdentity: "+15555550100", registrationStatus: "approved" };
+const otpSender: VehicleConnectSenderConfig = { purpose: "authentication_otp", channel: "sms", originationIdentity: "+15555550101", registrationStatus: "approved" };
 const now = new Date("2026-06-01T12:00:00.000Z");
 
-const ok = (over: Partial<VcSendEligibilityInput> = {}): VcSendEligibilityInput => ({
+const ok = (over: Partial<VehicleConnectSendEligibilityInput> = {}): VehicleConnectSendEligibilityInput => ({
   purpose: "assistance_request",
   channel: "sms",
   providerIsReal: true,

@@ -13,34 +13,34 @@ export const VC_NOTIFICATION_PURPOSES = [
   "account_recovery",
   "assistance_request",
 ] as const;
-export type VcNotificationPurpose = (typeof VC_NOTIFICATION_PURPOSES)[number];
+export type VehicleConnectNotificationPurpose = (typeof VC_NOTIFICATION_PURPOSES)[number];
 
 export const VC_NOTIFICATION_CHANNELS = ["sms", "email", "pwa_push"] as const;
-export type VcNotificationChannel = (typeof VC_NOTIFICATION_CHANNELS)[number];
+export type VehicleConnectNotificationChannel = (typeof VC_NOTIFICATION_CHANNELS)[number];
 
 /** Origination identities that belong to other products. Vehicle Connect must never use them. */
 export const VC_FORBIDDEN_SENDER_IDENTITIES: readonly string[] = ["+13198358230"];
 
 /** Independent per-purpose sender configuration. A missing entry means NOTHING is sent for that purpose. */
-export interface VcSenderConfig {
-  purpose: VcNotificationPurpose;
-  channel: VcNotificationChannel;
+export interface VehicleConnectSenderConfig {
+  purpose: VehicleConnectNotificationPurpose;
+  channel: VehicleConnectNotificationChannel;
   /** Origination identity (phone number / pool ARN / verified email identity). Dedicated, never shared. */
   originationIdentity: string;
   /** Registration status of the identity; only `approved` may send real messages. */
   registrationStatus: "not_registered" | "pending" | "approved" | "rejected";
 }
 
-export type VcSenderResolution =
-  | { ok: true; sender: VcSenderConfig }
+export type VehicleConnectSenderResolution =
+  | { ok: true; sender: VehicleConnectSenderConfig }
   | { ok: false; reason: "SENDER_NOT_CONFIGURED" | "SENDER_NOT_APPROVED" | "SENDER_IS_SHARED_IDENTITY" };
 
 export function resolveSender(
-  configs: readonly VcSenderConfig[],
-  purpose: VcNotificationPurpose,
-  channel: VcNotificationChannel,
+  configs: readonly VehicleConnectSenderConfig[],
+  purpose: VehicleConnectNotificationPurpose,
+  channel: VehicleConnectNotificationChannel,
   extraForbiddenIdentities: readonly string[] = [],
-): VcSenderResolution {
+): VehicleConnectSenderResolution {
   const sender = configs.find((c) => c.purpose === purpose && c.channel === channel);
   if (!sender || !sender.originationIdentity.trim()) return { ok: false, reason: "SENDER_NOT_CONFIGURED" };
   const forbidden = [...VC_FORBIDDEN_SENDER_IDENTITIES, ...extraForbiddenIdentities];
@@ -58,23 +58,23 @@ export function resolveSender(
   return { ok: true, sender };
 }
 
-export type VcPhoneVerification = "otp_verified" | "simulated" | "unverified" | undefined;
-export type VcOptOutStatus = "opted_out" | "not_opted_out" | "unknown";
-export type VcConsentLookup = "granted" | "revoked" | "none" | "unknown";
+export type VehicleConnectPhoneVerification = "otp_verified" | "simulated" | "unverified" | undefined;
+export type VehicleConnectOptOutStatus = "opted_out" | "not_opted_out" | "unknown";
+export type VehicleConnectConsentLookup = "granted" | "revoked" | "none" | "unknown";
 
-export interface VcSendEligibilityInput {
-  purpose: VcNotificationPurpose;
-  channel: VcNotificationChannel;
+export interface VehicleConnectSendEligibilityInput {
+  purpose: VehicleConnectNotificationPurpose;
+  channel: VehicleConnectNotificationChannel;
   /** True when the provider is a real carrier/AWS provider; false for the mock provider. */
   providerIsReal: boolean;
   productionClass: boolean;
   smsFlagOn: boolean;
-  sender: VcSenderResolution;
+  sender: VehicleConnectSenderResolution;
   recipient: {
-    phoneVerification: VcPhoneVerification;
+    phoneVerification: VehicleConnectPhoneVerification;
     /** Consent for this purpose (assistance requests need explicit SMS consent). */
-    consent: VcConsentLookup;
-    optOut: VcOptOutStatus;
+    consent: VehicleConnectConsentLookup;
+    optOut: VehicleConnectOptOutStatus;
   };
   request?: { expiresAt: string };
   rate: { sentInWindow: number | undefined; limit: number };
@@ -82,7 +82,7 @@ export interface VcSendEligibilityInput {
   now?: Date;
 }
 
-export type VcSendDecision =
+export type VehicleConnectSendDecision =
   | { allowed: true }
   | {
       allowed: false;
@@ -104,8 +104,8 @@ export type VcSendDecision =
         | "PURPOSE_CHANNEL_MISMATCH";
     };
 
-export function evaluateSendEligibility(input: VcSendEligibilityInput): VcSendDecision {
-  const deny = (reason: Extract<VcSendDecision, { allowed: false }>["reason"]): VcSendDecision => ({ allowed: false, reason });
+export function evaluateSendEligibility(input: VehicleConnectSendEligibilityInput): VehicleConnectSendDecision {
+  const deny = (reason: Extract<VehicleConnectSendDecision, { allowed: false }>["reason"]): VehicleConnectSendDecision => ({ allowed: false, reason });
   const now = (input.now ?? new Date()).getTime();
 
   if (input.channel === "sms" && !input.smsFlagOn) return deny("SMS_FLAG_OFF");
@@ -150,8 +150,8 @@ export function evaluateSendEligibility(input: VcSendEligibilityInput): VcSendDe
 }
 
 export function buildDedupeKey(parts: {
-  purpose: VcNotificationPurpose;
-  channel: VcNotificationChannel;
+  purpose: VehicleConnectNotificationPurpose;
+  channel: VehicleConnectNotificationChannel;
   recipientId: string;
   referenceId: string;
 }): string {
@@ -160,14 +160,14 @@ export function buildDedupeKey(parts: {
     .digest("hex");
 }
 
-export type VcInboundKeyword = "STOP" | "HELP" | "START" | "NONE";
+export type VehicleConnectInboundKeyword = "STOP" | "HELP" | "START" | "NONE";
 
 const STOP_WORDS = new Set(["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "REVOKE", "OPTOUT"]);
 const HELP_WORDS = new Set(["HELP", "INFO"]);
 const START_WORDS = new Set(["START", "UNSTOP", "SUBSCRIBE"]);
 
 /** Carrier-standard keyword handling. Matches the whole trimmed message, case-insensitively. */
-export function parseInboundKeyword(body: string | undefined | null): VcInboundKeyword {
+export function parseInboundKeyword(body: string | undefined | null): VehicleConnectInboundKeyword {
   const word = (body ?? "").trim().toUpperCase().replace(/[^A-Z]/g, "");
   if (STOP_WORDS.has(word)) return "STOP";
   if (HELP_WORDS.has(word)) return "HELP";

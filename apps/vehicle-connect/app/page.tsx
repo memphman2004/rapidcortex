@@ -1,7 +1,7 @@
-import { readVehicleConnectEnvFlags } from "rapid-cortex-shared/vehicle-connect";
+import { readVehicleConnectFlags } from "rapid-cortex-shared/vehicle-connect";
 
 export default function VehicleConnectHomePage() {
-  const flags = readVehicleConnectEnvFlags(process.env);
+  const flags = readVehicleConnectFlags(process.env);
 
   return (
     <section>
@@ -14,7 +14,7 @@ export default function VehicleConnectHomePage() {
         continuous background tracking and cannot access connected vehicle data without verified
         incident authorization and explicit participant consent.
       </p>
-      {!flags.vehicleConnectEnabled && (
+      {!flags.VEHICLE_CONNECT_ENABLED && (
         <div
           style={{
             backgroundColor: "#1e293b",

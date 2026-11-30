@@ -21,7 +21,8 @@ import {
   TESLA_DEFAULT_PARTICIPANT_SCOPES,
   TESLA_FLEET_API_NA_BASE_URL,
 } from "./constants.js";
-import type { VehicleConnectCapability } from "./schemas.js";
+import type { VehicleConnectCapability } from "../platform/registry.js";
+import { assertAllowedTeslaUrl } from "./network-policy.js";
 
 // ── Scopes ────────────────────────────────────────────────────────────────────
 
@@ -79,6 +80,8 @@ export function resolveTeslaAuthorizationScopes(params: {
   purpose: TeslaAuthorizationPurpose;
   configuredScopes: readonly string[];
   cameraScopeGateOpen?: boolean;
+  /** Defaults to the (false) code constant. Tests may pass true to exercise the closed-by-default path. */
+  stepUpWorkflowApproved?: boolean;
 }): string[] {
   const configured = Array.from(new Set(params.configuredScopes.map((s) => s.trim()).filter(Boolean)));
   if (configured.length === 0) {
@@ -98,7 +101,7 @@ export function resolveTeslaAuthorizationScopes(params: {
     return configured;
   }
 
-  if (!params.cameraScopeGateOpen) {
+  if (!(params.stepUpWorkflowApproved ?? TESLA_CAMERA_STEP_UP_WORKFLOW_APPROVED) || !params.cameraScopeGateOpen) {
     throw new TeslaScopePolicyError(
       "SCOPE_ELEVATION_NOT_PERMITTED",
       "vehicle_cmds may not be requested until Tesla confirms a supported camera-sharing interface and approves the intended use",
@@ -114,6 +117,16 @@ export function parseOAuthScopeString(scope: string | undefined | null): string[
   return Array.from(new Set(scope.split(/\s+/).map((s) => s.trim()).filter(Boolean)));
 }
 
+/**
+ * OIDC identity scopes Tesla may attach to a token alongside the requested ones (observed by integrators:
+ * `profile`, `email`, `ou_code`). They grant no Fleet API permission, so they are tolerated, never
+ * persisted and never used. ANY other scope outside the enrollment allowlist is unauthorized.
+ */
+export const TESLA_BENIGN_IDENTITY_SCOPES: readonly string[] = ["profile", "email", "ou_code"];
+
+/** Scopes a participant enrollment connection must actually hold to be usable. */
+export const TESLA_REQUIRED_ENROLLMENT_SCOPES: readonly string[] = ["offline_access", "vehicle_device_data", "vehicle_location"];
+
 /** Returns granted scopes that are forbidden on enrollment tokens (empty = clean). */
 export function findForbiddenGrantedScopes(granted: readonly string[]): string[] {
   return granted.filter((s) => TESLA_FORBIDDEN_ENROLLMENT_SCOPES.includes(s));
@@ -123,6 +136,73 @@ export function findForbiddenGrantedScopes(granted: readonly string[]): string[]
 export function filterToEnrollmentScopes(granted: readonly string[]): string[] {
   return granted.filter((s) => TESLA_ENROLLMENT_SCOPE_ALLOWLIST.includes(s));
 }
+
+export type GrantedScopeVerdict =
+  | { ok: true; scopes: string[] }
+  | { ok: false; reason: "forbidden_scope" | "unexpected_scope" | "missing_required_scope"; offending: string[] };
+
+/**
+ * Judges the scopes Tesla actually granted. Fail-closed:
+ *  - any forbidden scope (e.g. `vehicle_cmds`)            -> `forbidden_scope`
+ *  - any scope outside allowlist + benign identity scopes -> `unexpected_scope`
+ *  - any required scope absent                            -> `missing_required_scope`
+ * On success only allowlisted scopes are returned.
+ */
+export function evaluateGrantedScopes(granted: readonly string[]): GrantedScopeVerdict {
+  const forbidden = findForbiddenGrantedScopes(granted);
+  if (forbidden.length > 0) return { ok: false, reason: "forbidden_scope", offending: forbidden };
+  const unexpected = granted.filter(
+    (s) => !TESLA_ENROLLMENT_SCOPE_ALLOWLIST.includes(s) && !TESLA_BENIGN_IDENTITY_SCOPES.includes(s),
+  );
+  if (unexpected.length > 0) return { ok: false, reason: "unexpected_scope", offending: unexpected };
+  const missing = TESLA_REQUIRED_ENROLLMENT_SCOPES.filter((s) => !granted.includes(s));
+  if (missing.length > 0) return { ok: false, reason: "missing_required_scope", offending: [...missing] };
+  return { ok: true, scopes: filterToEnrollmentScopes(granted) };
+}
+
+/**
+ * Tesla's documented way to learn the granted scopes is the access token's `scp` claim (JWT); the
+ * token response body does not document a `scope` field. This decodes the (already TLS-delivered)
+ * token WITHOUT trusting it for authorization: it is only used to DENY. Returns `null` when the
+ * scopes cannot be determined (not a JWT, no `scp`/`scope` claim) so callers fail closed.
+ */
+export function readScopesFromAccessToken(accessToken: string): string[] | null {
+  const parts = accessToken.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")) as {
+      scp?: unknown;
+      scope?: unknown;
+    };
+    if (Array.isArray(payload.scp) && payload.scp.every((x) => typeof x === "string")) {
+      return Array.from(new Set((payload.scp as string[]).map((x) => x.trim()).filter(Boolean)));
+    }
+    if (typeof payload.scp === "string") return parseOAuthScopeString(payload.scp);
+    if (typeof payload.scope === "string") return parseOAuthScopeString(payload.scope);
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Determines the granted scopes. The access-token `scp` claim is authoritative (Tesla FAQ). A
+ * response-body `scope` string is used only when the claim is unavailable. If both are present and
+ * disagree, the UNION is judged (the strictest outcome wins). `null` = undeterminable -> fail closed.
+ */
+export function determineGrantedScopes(params: { accessToken: string; responseScope?: string | null }): string[] | null {
+  const fromJwt = readScopesFromAccessToken(params.accessToken);
+  const fromBody = params.responseScope ? parseOAuthScopeString(params.responseScope) : null;
+  if (fromJwt && fromBody) return Array.from(new Set([...fromJwt, ...fromBody]));
+  return fromJwt ?? fromBody;
+}
+
+/**
+ * The camera step-up authorization workflow (a second OAuth round that adds `vehicle_cmds`) is NOT
+ * approved. No service entrypoint starts it. Flipping this requires a reviewed code change plus explicit
+ * founder approval; it can never be set from the environment or a request.
+ */
+export const TESLA_CAMERA_STEP_UP_WORKFLOW_APPROVED = false as const;
 
 // ── Approved operations (closed allowlist) ────────────────────────────────────
 
@@ -254,7 +334,9 @@ export function buildTeslaOperationRequest(
   for (const [k, v] of Object.entries(def.endpoint.fixedQuery ?? {})) {
     url.searchParams.set(k, v);
   }
-  return { method: def.method, url: url.toString() };
+  // Final destination pin: exact host allowlist, https only, no credentials/port/odd path.
+  const pinned = assertAllowedTeslaUrl(url.toString(), "fleet_api");
+  return { method: def.method, url: pinned.toString() };
 }
 
 // ── Prohibited command catalogue (defense in depth + tests) ───────────────────
@@ -339,47 +421,4 @@ const PROHIBITED_COMMAND_INDEX: ReadonlyMap<string, TeslaProhibitedCategory> = n
 export function classifyProhibitedTeslaCommand(raw: string): TeslaProhibitedCategory | null {
   const key = raw.trim().toLowerCase().replace(/^\/+|\/+$/g, "").split("/").pop() ?? "";
   return PROHIBITED_COMMAND_INDEX.get(key) ?? null;
-}
-
-// ── Incident-specific participant consent ─────────────────────────────────────
-
-export const incidentCapabilityConsentSchema = z
-  .object({
-    consentId: z.string().min(1).max(128),
-    participantId: z.string().min(1).max(128),
-    incidentId: z.string().min(1).max(128),
-    /** Capabilities this consent covers. Must name the capability explicitly (no wildcard). */
-    capabilities: z.array(z.string().min(1)).min(1),
-    grantedAt: z.string().datetime(),
-    expiresAt: z.string().datetime(),
-    revokedAt: z.string().datetime().nullable().optional(),
-  })
-  .strict();
-export type IncidentCapabilityConsent = z.infer<typeof incidentCapabilityConsentSchema>;
-
-/**
- * True only when the consent is for THIS participant, THIS incident, names THIS capability, is not
- * revoked, has started, and has not expired. A boolean "consent verified" flag is not sufficient.
- */
-export function isIncidentConsentValid(
-  consent: unknown,
-  params: {
-    participantId: string;
-    incidentId: string;
-    capability: VehicleConnectCapability;
-    now?: Date;
-  },
-): boolean {
-  const parsed = incidentCapabilityConsentSchema.safeParse(consent);
-  if (!parsed.success) return false;
-  const c = parsed.data;
-  if (c.participantId !== params.participantId) return false;
-  if (c.incidentId !== params.incidentId) return false;
-  if (c.revokedAt) return false;
-  if (!c.capabilities.includes(params.capability)) return false;
-  const nowMs = (params.now ?? new Date()).getTime();
-  const grantedMs = Date.parse(c.grantedAt);
-  const expiresMs = Date.parse(c.expiresAt);
-  if (Number.isNaN(grantedMs) || Number.isNaN(expiresMs)) return false;
-  return grantedMs <= nowMs && nowMs < expiresMs;
 }

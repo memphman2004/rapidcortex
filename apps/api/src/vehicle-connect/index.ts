@@ -4,6 +4,7 @@ export * from "./tesla/teslaSecrets.js";
 export * from "./tesla/teslaStores.js";
 export * from "./tesla/teslaOAuthService.js";
 export * from "./tesla/teslaPartnerService.js";
-export * from "./tesla/TeslaVehicleAdapter.js";
+export * from "./tesla/teslaRateLimiter.js";
 export * from "./tesla/teslaOperationExecutor.js";
+export * from "./tesla/teslaManufacturerAdapter.js";
 export * from "./handlers/vehicleConnectTeslaHttp.js";

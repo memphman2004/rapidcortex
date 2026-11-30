@@ -23,9 +23,9 @@ export const VC_MEDIA_STATES = [
   "SCAN_UNSUPPORTED",
   "REJECTED",
 ] as const;
-export type VcMediaState = (typeof VC_MEDIA_STATES)[number];
+export type VehicleConnectMediaState = (typeof VC_MEDIA_STATES)[number];
 
-const TRANSITIONS: Readonly<Record<VcMediaState, readonly VcMediaState[]>> = {
+const TRANSITIONS: Readonly<Record<VehicleConnectMediaState, readonly VehicleConnectMediaState[]>> = {
   UPLOAD_PENDING: ["UPLOADED", "REJECTED"],
   UPLOADED: ["SCAN_PENDING"],
   SCAN_PENDING: ["SCANNING", "SCAN_FAILED"],
@@ -40,13 +40,13 @@ const TRANSITIONS: Readonly<Record<VcMediaState, readonly VcMediaState[]>> = {
   REJECTED: [],
 };
 
-export const VC_MEDIA_TERMINAL_STATES: readonly VcMediaState[] = ["AVAILABLE", "QUARANTINED", "REJECTED"];
+export const VC_MEDIA_TERMINAL_STATES: readonly VehicleConnectMediaState[] = ["AVAILABLE", "QUARANTINED", "REJECTED"];
 
-export function canTransitionMedia(from: VcMediaState, to: VcMediaState): boolean {
+export function canTransitionMedia(from: VehicleConnectMediaState, to: VehicleConnectMediaState): boolean {
   return TRANSITIONS[from]?.includes(to) ?? false;
 }
 
-export function assertMediaTransition(from: VcMediaState, to: VcMediaState): void {
+export function assertMediaTransition(from: VehicleConnectMediaState, to: VehicleConnectMediaState): void {
   if (!canTransitionMedia(from, to)) {
     throw new Error(`Illegal media transition ${from} -> ${to}`);
   }
@@ -62,14 +62,14 @@ export const GUARDDUTY_SCAN_STATUSES = [
 ] as const;
 export type GuardDutyScanStatus = (typeof GUARDDUTY_SCAN_STATUSES)[number];
 
-export type VcScanOutcome =
+export type VehicleConnectScanOutcome =
   | { state: "SCAN_PASSED" }
   | { state: "THREAT_DETECTED" }
   | { state: "SCAN_UNSUPPORTED"; reason: string }
   | { state: "SCAN_FAILED"; reason: string };
 
 /** Maps a raw scan status. Missing, empty or unrecognized values fail closed. */
-export function mapGuardDutyScanStatus(raw: unknown): VcScanOutcome {
+export function mapGuardDutyScanStatus(raw: unknown): VehicleConnectScanOutcome {
   if (typeof raw !== "string" || raw.trim() === "") {
     return { state: "SCAN_FAILED", reason: "SCAN_RESULT_MISSING" };
   }
@@ -90,20 +90,20 @@ export function mapGuardDutyScanStatus(raw: unknown): VcScanOutcome {
 }
 
 /** Identity of an exact stored object version. */
-export const vcObjectVersionRefSchema = z.object({
+export const vehicleConnectObjectVersionRefSchema = z.object({
   bucket: z.string().min(3),
   key: z.string().min(1),
   versionId: z.string().min(1),
 });
-export type VcObjectVersionRef = z.infer<typeof vcObjectVersionRefSchema>;
+export type VehicleConnectObjectVersionRef = z.infer<typeof vehicleConnectObjectVersionRefSchema>;
 
-export function sameObjectVersion(a: VcObjectVersionRef, b: VcObjectVersionRef): boolean {
+export function sameObjectVersion(a: VehicleConnectObjectVersionRef, b: VehicleConnectObjectVersionRef): boolean {
   return a.bucket === b.bucket && a.key === b.key && a.versionId === b.versionId;
 }
 
 /** A scan result is only meaningful for the exact version it was produced for. */
-export interface VcScanRecord {
-  version: VcObjectVersionRef;
+export interface VehicleConnectScanRecord {
+  version: VehicleConnectObjectVersionRef;
   rawStatus: string | null;
   scannedAt: string;
 }
@@ -122,7 +122,7 @@ export const VC_PERMITTED_MEDIA_NOTICE =
   "(including in-cabin sound or conversations) cannot be accepted. Please export a video-only copy. " +
   "Do not include interior camera footage.";
 
-export const vcUploadDeclarationSchema = z
+export const vehicleConnectUploadDeclarationSchema = z
   .object({
     fileName: z.string().trim().min(1).max(255),
     contentType: z.string().trim().toLowerCase(),
@@ -144,20 +144,20 @@ export const vcUploadDeclarationSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["fileName"], message: "INVALID_FILE_NAME" });
     }
   });
-export type VcUploadDeclaration = z.infer<typeof vcUploadDeclarationSchema>;
+export type VehicleConnectUploadDeclaration = z.infer<typeof vehicleConnectUploadDeclarationSchema>;
 
 export function validateUploadDeclaration(
   decl: unknown,
   maxBytes: number = VC_MAX_UPLOAD_BYTES_DEFAULT,
-): { ok: true; value: VcUploadDeclaration } | { ok: false; errors: string[] } {
-  const parsed = vcUploadDeclarationSchema.safeParse(decl);
+): { ok: true; value: VehicleConnectUploadDeclaration } | { ok: false; errors: string[] } {
+  const parsed = vehicleConnectUploadDeclarationSchema.safeParse(decl);
   if (!parsed.success) return { ok: false, errors: parsed.error.issues.map((i) => i.message) };
   if (parsed.data.sizeBytes > maxBytes) return { ok: false, errors: ["FILE_TOO_LARGE"] };
   return { ok: true, value: parsed.data };
 }
 
 /** Facts extracted by the sandboxed post-scan inspector. Never produced before a passing scan. */
-export interface VcMediaInspectionReport {
+export interface VehicleConnectMediaInspectionReport {
   signatureOk: boolean;
   containerOk: boolean;
   videoCodecs: readonly string[];
@@ -169,7 +169,7 @@ export interface VcMediaInspectionReport {
 export const VC_SUPPORTED_VIDEO_CODECS: readonly string[] = ["h264", "hevc", "h265", "vp9", "av1"];
 export const VC_MAX_DURATION_SECONDS_DEFAULT = 60 * 60;
 
-export type VcRejectionCode =
+export type VehicleConnectRejectionCode =
   | "FILE_SIGNATURE_INVALID"
   | "CONTAINER_INVALID"
   | "NO_VIDEO_TRACK"
@@ -179,16 +179,16 @@ export type VcRejectionCode =
   | "DURATION_EXCEEDS_LIMIT"
   | "HASH_INVALID";
 
-export type VcValidationDecision =
+export type VehicleConnectValidationDecision =
   | { eligible: true; sha256: string }
   | {
       eligible: false;
-      code: VcRejectionCode;
+      code: VehicleConnectRejectionCode;
       /** Safe to show to the participant. Never contains scan or threat details. */
       participantMessage: string;
     };
 
-const PARTICIPANT_MESSAGES: Readonly<Record<VcRejectionCode, string>> = {
+const PARTICIPANT_MESSAGES: Readonly<Record<VehicleConnectRejectionCode, string>> = {
   FILE_SIGNATURE_INVALID: "We could not read this file as a video. Please export it again as MP4 or MOV.",
   CONTAINER_INVALID: "We could not process this recording. Please export it again as MP4 or MOV.",
   NO_VIDEO_TRACK: "This recording has no video. Please share an exterior video recording.",
@@ -202,10 +202,10 @@ const PARTICIPANT_MESSAGES: Readonly<Record<VcRejectionCode, string>> = {
 
 /** Pure eligibility decision from the inspector report. Order matters: privacy rule is explicit. */
 export function evaluateInspectionReport(
-  report: VcMediaInspectionReport,
+  report: VehicleConnectMediaInspectionReport,
   maxDurationSeconds: number = VC_MAX_DURATION_SECONDS_DEFAULT,
-): VcValidationDecision {
-  const reject = (code: VcRejectionCode): VcValidationDecision => ({
+): VehicleConnectValidationDecision {
+  const reject = (code: VehicleConnectRejectionCode): VehicleConnectValidationDecision => ({
     eligible: false,
     code,
     participantMessage: PARTICIPANT_MESSAGES[code],
@@ -227,17 +227,17 @@ export function evaluateInspectionReport(
 }
 
 /** Approval of an exact version. AVAILABLE requires BOTH a passing scan and eligible validation for the SAME version. */
-export interface VcVersionApproval {
-  version: VcObjectVersionRef;
+export interface VehicleConnectVersionApproval {
+  version: VehicleConnectObjectVersionRef;
   scanStatus: GuardDutyScanStatus;
   sha256: string;
   validatedAt: string;
 }
 
 export function canMakeAvailable(params: {
-  target: VcObjectVersionRef;
-  scan: VcScanRecord | undefined;
-  validation: { version: VcObjectVersionRef; decision: VcValidationDecision } | undefined;
+  target: VehicleConnectObjectVersionRef;
+  scan: VehicleConnectScanRecord | undefined;
+  validation: { version: VehicleConnectObjectVersionRef; decision: VehicleConnectValidationDecision } | undefined;
 }): { ok: true } | { ok: false; reason: string } {
   const { target, scan, validation } = params;
   if (!scan) return { ok: false, reason: "SCAN_RECORD_MISSING" };

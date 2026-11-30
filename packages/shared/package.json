@@ -177,6 +177,11 @@
       "types": "./dist/vehicle-connect/index.d.ts",
       "import": "./dist/vehicle-connect/index.js",
       "require": "./dist/vehicle-connect/index.js"
+    },
+    "./vehicle-connect/platform": {
+      "types": "./dist/vehicle-connect/platform/index.d.ts",
+      "import": "./dist/vehicle-connect/platform/index.js",
+      "require": "./dist/vehicle-connect/platform/index.js"
     }
   },
   "scripts": {

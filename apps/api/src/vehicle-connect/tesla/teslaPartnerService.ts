@@ -18,9 +18,13 @@
  */
 
 import {
+  TESLA_HTTP_LIMITS,
   TESLA_PARTNER_CLIENT_CREDENTIALS_SCOPES,
-  VEHICLE_CONNECT_AUDIT_EVENT_TYPES,
+  VC_PLATFORM_AUDIT_EVENT_TYPES,
+  assertAllowedTeslaUrl,
   buildTeslaVirtualKeyPairingUrl,
+  resolveVehicleConnectGate,
+  type TeslaEndpointKind,
   teslaPartnerRegisterRequestSchema,
   teslaPartnerRegisterResponseSchema,
   teslaTokenResponseSchema,
@@ -29,15 +33,32 @@ import {
 } from "rapid-cortex-shared/vehicle-connect";
 import type { FetchLike } from "./teslaOAuthService.js";
 import type { TeslaSecretsProvider } from "./teslaSecrets.js";
-import type {
-  TeslaConnectionStore,
-  VehicleConnectPlatformAuditSink,
-} from "./teslaStores.js";
+import type { TeslaAuditEmitter, TeslaConnectionStore } from "./teslaStores.js";
+
+const EV = VC_PLATFORM_AUDIT_EVENT_TYPES;
+
+/**
+ * Every request this service makes goes through here: destination pinned by kind, redirects are errors,
+ * hard timeout. Throws a generic error that never embeds the URL, headers or body.
+ */
+async function pinnedFetch(
+  fetchFn: FetchLike,
+  kind: TeslaEndpointKind,
+  url: string,
+  init: RequestInit,
+): Promise<Awaited<ReturnType<FetchLike>>> {
+  const pinned = assertAllowedTeslaUrl(url, kind);
+  try {
+    return await fetchFn(pinned.toString(), { ...init, redirect: "error", signal: AbortSignal.timeout(TESLA_HTTP_LIMITS.timeoutMs) });
+  } catch {
+    throw new Error(`Tesla ${kind} request failed`);
+  }
+}
 
 export interface TeslaPartnerServiceDeps {
   secrets: TeslaSecretsProvider;
   connectionStore: TeslaConnectionStore;
-  auditSink: VehicleConnectPlatformAuditSink;
+  audit: TeslaAuditEmitter;
   getGateContext: () => VehicleConnectGateContext;
   fetchImpl?: FetchLike;
   now?: () => Date;
@@ -93,7 +114,7 @@ export class TeslaPartnerService {
       issues.push(err instanceof Error ? err.message : "Tesla EC key pair unavailable");
     }
 
-    const liveHttpEnabled = this.deps.getGateContext().envFlags.teslaLiveHttpEnabled;
+    const liveHttpEnabled = this.deps.getGateContext().flags.TESLA_LIVE_HTTP_ENABLED;
     if (!liveHttpEnabled) {
       issues.push("TESLA_LIVE_HTTP_ENABLED is false (expected until live registration is approved)");
     }
@@ -128,10 +149,14 @@ export class TeslaPartnerService {
       throw new Error("operatorId is required to audit partner registration");
     }
     const gateCtx = this.deps.getGateContext();
-    if (!gateCtx.envFlags.teslaLiveHttpEnabled) {
-      throw new Error(
-        "Refusing external Tesla partner registration while TESLA_LIVE_HTTP_ENABLED=false",
-      );
+    if (!gateCtx.flags.TESLA_LIVE_HTTP_ENABLED) {
+      throw new Error("Refusing external Tesla partner registration while TESLA_LIVE_HTTP_ENABLED=false");
+    }
+    // Unified gate (kill switches, parent + Tesla + public-key flags, production approval in production-class
+    // stages), evaluated BEFORE any secret is read or request is built.
+    const gate = resolveVehicleConnectGate("tesla_partner_registration", gateCtx);
+    if (!gate.allowed) {
+      throw new Error(`Refusing external Tesla partner registration (${gate.deniedBy})`);
     }
 
     const fetchFn = (this.deps.fetchImpl ?? globalThis.fetch) as FetchLike;
@@ -145,7 +170,7 @@ export class TeslaPartnerService {
     });
 
     if (opts.verifyHostedPublicKeyFirst !== false) {
-      const hostedRes = await fetchFn(config.publicKeyUrl, { method: "GET" });
+      const hostedRes = await pinnedFetch(fetchFn, "public_key", config.publicKeyUrl, { method: "GET" });
       const hostedPem = await hostedRes.text();
       const hostedCheck = validateSecp256r1PublicKeyPem(hostedPem);
       if (
@@ -168,7 +193,7 @@ export class TeslaPartnerService {
       audience: config.fleetApiBaseUrl,
     });
 
-    const tokenRes = await fetchFn(config.tokenUrl, {
+    const tokenRes = await pinnedFetch(fetchFn, "partner_token", config.tokenUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
@@ -182,7 +207,7 @@ export class TeslaPartnerService {
       throw new Error(`Partner client_credentials token request failed (HTTP ${tokenRes.status})`);
     }
 
-    const regRes = await fetchFn(`${config.fleetApiBaseUrl}/api/1/partner_accounts`, {
+    const regRes = await pinnedFetch(fetchFn, "partner_register", `${config.fleetApiBaseUrl}/api/1/partner_accounts`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${partnerToken.data.access_token}`,
@@ -199,9 +224,9 @@ export class TeslaPartnerService {
     }
 
     const registeredAt = this.now().toISOString();
-    await this.deps.auditSink.emit(
+    await this.deps.audit.emit(
       "PLATFORM",
-      VEHICLE_CONNECT_AUDIT_EVENT_TYPES.VC_TESLA_PARTNER_REGISTERED,
+      EV.TESLA_PARTNER_REGISTERED,
       {
         operatorId: opts.operatorId,
         domain: regParsed.data.response.domain,
@@ -240,9 +265,9 @@ export class TeslaPartnerService {
       nowIso,
     );
 
-    await this.deps.auditSink.emit(
+    await this.deps.audit.emit(
       participantId,
-      VEHICLE_CONNECT_AUDIT_EVENT_TYPES.VC_TESLA_VIRTUAL_KEY_PAIRING_INITIATED,
+      EV.TESLA_VIRTUAL_KEY_PAIRING_INITIATED,
       {
         connectionId: conn.connectionId,
         partnerDomain: config.partnerDomain,

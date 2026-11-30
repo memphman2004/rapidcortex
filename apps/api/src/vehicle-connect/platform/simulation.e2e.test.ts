@@ -4,7 +4,7 @@
  * Proves the Phase 1 services compose and that the lifecycle gates hold across them.
  */
 import { describe, expect, it } from "vitest";
-import { type VcRetentionCandidate, type VcRetentionConfig } from "rapid-cortex-shared/vehicle-connect/platform";
+import { type VehicleConnectRetentionCandidate, type VehicleConnectRetentionConfig } from "rapid-cortex-shared/vehicle-connect/platform";
 import { createPlatformAuditWriter } from "./audit/platformAuditWriter.js";
 import { validateScannedMedia } from "./media/postScanValidator.js";
 import { runRetentionPurge } from "./retention/purgeService.js";
@@ -12,7 +12,7 @@ import { FixedClock, MemoryAuditSink, MemoryMediaRecords, MemoryObjectStore, Mem
 
 const ingest = { bucket: "vc-ingest-staging", key: "ingest/ag1/req1/ev1/0", versionId: "v-1" };
 const bytes = new TextEncoder().encode("synthetic exterior video bytes");
-const config: VcRetentionConfig = {
+const config: VehicleConnectRetentionConfig = {
   agencyEvidencePolicies: [{ agencyId: "ag1", retainDays: 30, objectLockMode: "GOVERNANCE", approvedBy: "records-officer", approvedAt: "2026-01-01T00:00:00.000Z" }],
 };
 
@@ -39,7 +39,7 @@ describe("simulated lifecycle", () => {
     expect(w.records.records.get("ev1")?.state).toBe("AVAILABLE");
 
     const uploadedAt = new Date("2026-06-01T00:00:00.000Z");
-    const candidate = (): VcRetentionCandidate => ({ id: "ev1", category: "accepted_evidence", createdAt: uploadedAt.toISOString(), agencyId: "ag1", versions: [out.promoted] });
+    const candidate = (): VehicleConnectRetentionCandidate => ({ id: "ev1", category: "accepted_evidence", createdAt: uploadedAt.toISOString(), agencyId: "ag1", versions: [out.promoted] });
     const source = new MemoryRetentionSource([candidate()]);
     const base = { source, store: w.store, ledger: new MemoryPurgeLedger(), audit: w.audit, config };
 

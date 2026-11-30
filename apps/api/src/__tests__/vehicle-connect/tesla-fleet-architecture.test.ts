@@ -11,26 +11,20 @@ import {
   VC_SESSION_COOKIE,
   VC_TESLA_OAUTH_BINDING_COOKIE,
   buildTeslaVirtualKeyPairingUrl,
-  manufacturerApprovalRecordSchema,
-  readVehicleConnectEnvFlags,
-  resolveVehicleConnectGate,
+  readVehicleConnectFlags,
   teslaOAuthConfigSchema,
   teslaOAuthStartRequestSchema,
   validateSecp256r1PublicKeyPem,
-  type ManufacturerApprovalRecord,
-  type VehicleConnectGateContext,
 } from "rapid-cortex-shared/vehicle-connect";
 import {
-  DEFAULT_TESLA_CAPABILITY_STATES,
   InMemoryTeslaConnectionStore,
   InMemoryTeslaOAuthStateStore,
-  InMemoryVehicleConnectPlatformAuditSink,
   LocalSimulationDataKeyProvider,
   SecretsManagerTeslaSecretsProvider,
   TeslaOAuthService,
   TeslaPartnerService,
-  TeslaVehicleAdapter,
   buildCanonicalTeslaOAuthConfig,
+  createTeslaAuditEmitter,
   createVehicleConnectTeslaHttpHandler,
   generateTeslaSecp256r1KeyPair,
   openTokenEnvelope,
@@ -38,61 +32,42 @@ import {
   verifyTeslaSecp256r1KeyPair,
   type TeslaSecretsProvider,
 } from "../../vehicle-connect/index.js";
+import { createPlatformAuditWriter } from "../../vehicle-connect/platform/audit/platformAuditWriter.js";
+import { MemoryAuditSink } from "../../vehicle-connect/platform/testing/inMemory.js";
 import { resolvePublicKeyResponse } from "../../../../vehicle-connect/app/.well-known/appspecific/com.tesla.3p.public-key.pem/route.js";
-import { handleTeslaOAuthStart } from "../../../../vehicle-connect/app/api/auth/tesla/start/route.js";
-import { handleTeslaOAuthCallback } from "../../../../vehicle-connect/app/api/auth/tesla/callback/route.js";
-
-const TEST_SIM_MASTER_SECRET = "test-local-simulation-master-secret-32chars-min";
+import { handleTeslaOAuthStart } from "../../../../vehicle-connect/lib/server/teslaOAuthStartHandler.js";
+import { handleTeslaOAuthCallback } from "../../../../vehicle-connect/lib/server/teslaOAuthCallbackHandler.js";
+import {
+  DEFAULT_SCOPES,
+  SIM_SECRET as TEST_SIM_MASTER_SECRET,
+  accessTokenWithScopes,
+  createTestSecretsProvider as createTestSecretsProviderBase,
+  flagsFrom,
+  gateContext,
+  httpResponse,
+  makeOAuthHarness,
+  tokenResponse,
+} from "./tesla-test-helpers.js";
 
 function createTestSecretsProvider(): {
   provider: TeslaSecretsProvider;
   keyPair: ReturnType<typeof generateTeslaSecp256r1KeyPair>;
 } {
   const keyPair = generateTeslaSecp256r1KeyPair("test-p256-key-1");
-  const config = buildCanonicalTeslaOAuthConfig();
+  const base = createTestSecretsProviderBase();
   const provider: TeslaSecretsProvider = {
-    async getAppCredentials() {
-      return {
-        clientId: "tesla-client-id-test-12345",
-        clientSecret: "tesla-client-secret-test-67890",
-        config,
-      };
-    },
+    getAppCredentials: () => base.getAppCredentials(),
     async getPublicKeyPem() {
       return { kid: keyPair.kid, publicKeyPem: keyPair.publicKeyPem };
     },
     async getSigningKeyPair() {
-      return {
-        kid: keyPair.kid,
-        publicKeyPem: keyPair.publicKeyPem,
-        privateKeyPem: keyPair.privateKeyPem,
-      };
+      return { kid: keyPair.kid, publicKeyPem: keyPair.publicKeyPem, privateKeyPem: keyPair.privateKeyPem };
     },
-  };
+  } as TeslaSecretsProvider;
   return { provider, keyPair };
 }
 
-function makeOAuthEnabledGateContext(
-  overrides: Partial<VehicleConnectGateContext["envFlags"]> = {},
-): VehicleConnectGateContext {
-  const baseFlags = readVehicleConnectEnvFlags({
-    VEHICLE_CONNECT_ENABLED: "true",
-    VEHICLE_CONNECT_PUBLIC_PORTAL_ENABLED: "true",
-    VEHICLE_CONNECT_TESLA_ENABLED: "true",
-    VEHICLE_CONNECT_TESLA_OAUTH_LINKING_ENABLED: "true",
-    VEHICLE_CONNECT_TESLA_PUBLIC_KEY_ENABLED: "true",
-  });
-  return {
-    deploymentStage: "staging",
-    envFlags: { ...baseFlags, ...overrides },
-    manufacturer: "tesla",
-  };
-}
-
-function mintParticipantCookie(
-  claims: Record<string, unknown>,
-  secret = "test-vc-session-signing-secret-32chars",
-): string {
+function mintParticipantCookie(claims: Record<string, unknown>, secret = "test-vc-session-signing-secret-32chars"): string {
   const payloadB64 = Buffer.from(JSON.stringify(claims), "utf8").toString("base64url");
   const sig = createHmac("sha256", secret).update(payloadB64, "utf8").digest("hex");
   return `${payloadB64}.${sig}`;
@@ -224,265 +199,110 @@ describe("Vehicle Connect — Tesla Fleet API Registration & Security Architectu
     ).rejects.toThrow();
   });
 
+
   it("defaults all Vehicle Connect and Tesla flags strictly to false and blocks unapproved external HTTP", async () => {
-    const defaults = readVehicleConnectEnvFlags({});
+    const defaults = readVehicleConnectFlags({});
     expect(Object.values(defaults).every((v) => v === false)).toBe(true);
 
-    const { provider } = createTestSecretsProvider();
-    const keyProvider = new LocalSimulationDataKeyProvider(TEST_SIM_MASTER_SECRET);
-    const stateStore = new InMemoryTeslaOAuthStateStore();
-    const connectionStore = new InMemoryTeslaConnectionStore();
-    const auditSink = new InMemoryVehicleConnectPlatformAuditSink();
-    const spyFetch = vi.fn();
-
-    // OAuth enabled, but `teslaLiveHttpEnabled` remains false -> callback must NOT call fetch!
-    const oauthService = new TeslaOAuthService({
-      secrets: provider,
-      keyProvider,
-      stateStore,
-      connectionStore,
-      auditSink,
-      getGateContext: () => makeOAuthEnabledGateContext({ teslaLiveHttpEnabled: false }),
-      fetchImpl: spyFetch,
-      now: () => new Date("2026-11-29T22:00:00Z"),
-    });
-
-    const authTime = Math.floor(new Date("2026-11-29T21:58:00Z").getTime() / 1000);
-    const started = await oauthService.startOAuthLinking({
-      participantId: "participant-alpha-01",
-      authTimeEpochSeconds: authTime,
-    });
-    const stateParam = new URL(started.authorizeUrl).searchParams.get("state")!;
-
+    // OAuth enabled, but TESLA_LIVE_HTTP_ENABLED remains false -> callback must NOT call fetch.
+    const h = makeOAuthHarness({ flags: flagsFrom({}, ["TESLA_LIVE_HTTP_ENABLED"]) });
+    const s = await h.start();
     await expect(
-      oauthService.handleOAuthCallback({
-        query: { code: "auth_code_1234567890", state: stateParam },
-        browserBindingCookieValue: started.browserBindingCookieValue,
-      }),
+      h.service.handleOAuthCallback({ query: { code: "auth_code_1234567890", state: s.state }, browserBindingCookieValue: s.cookie }),
     ).rejects.toMatchObject({ code: "EXTERNAL_HTTP_DISABLED" });
-
-    expect(spyFetch).not.toHaveBeenCalled();
+    expect(h.fetchMock).not.toHaveBeenCalled();
   });
 
   it("enforces step-up auth, PKCE S256, single-use state + cookie binding, server-side exchange, and refresh-token rotation", async () => {
-    const { provider } = createTestSecretsProvider();
-    const keyProvider = new LocalSimulationDataKeyProvider(TEST_SIM_MASTER_SECRET);
-    const stateStore = new InMemoryTeslaOAuthStateStore();
-    const connectionStore = new InMemoryTeslaConnectionStore();
-    const auditSink = new InMemoryVehicleConnectPlatformAuditSink();
-    let currentTime = new Date("2026-11-29T22:00:00Z");
-
     let capturedCodeChallenge = "";
-    const fetchMock = vi.fn(async (_url: string | URL, init?: RequestInit) => {
-      const bodyParams = new URLSearchParams(String(init?.body ?? ""));
-      const grantType = bodyParams.get("grant_type");
-
-      if (grantType === "authorization_code") {
-        const verifier = bodyParams.get("code_verifier") ?? "";
-        const recomputedChallenge = createHash("sha256")
-          .update(verifier, "ascii")
-          .digest("base64url");
-        expect(recomputedChallenge).toBe(capturedCodeChallenge);
-        expect(bodyParams.get("redirect_uri")).toBe(TESLA_OAUTH_REDIRECT_URI);
-        expect(bodyParams.get("audience")).toBe(TESLA_FLEET_API_NA_BASE_URL);
-        expect(bodyParams.get("client_secret")).toBe("tesla-client-secret-test-67890");
-
-        return {
-          ok: true,
-          status: 200,
-          async json() {
-            return {
-              access_token: "at_gen1_tesla",
-              refresh_token: "rt_gen1_tesla",
-              expires_in: 3600,
-              token_type: "Bearer",
-              scope: "openid offline_access vehicle_device_data vehicle_location",
-            };
-          },
-          async text() {
-            return "";
-          },
-        };
+    const fetchImpl = async (_url: string | URL, init?: RequestInit) => {
+      const body = new URLSearchParams(String(init?.body ?? ""));
+      if (body.get("grant_type") === "authorization_code") {
+        const verifier = body.get("code_verifier") ?? "";
+        expect(createHash("sha256").update(verifier, "ascii").digest("base64url")).toBe(capturedCodeChallenge);
+        expect(body.get("redirect_uri")).toBe(TESLA_OAUTH_REDIRECT_URI);
+        expect(body.get("audience")).toBe(TESLA_FLEET_API_NA_BASE_URL);
+        expect(body.get("client_secret")).toBe("tesla-client-secret-test-67890");
+        return tokenResponse({ access: accessTokenWithScopes(DEFAULT_SCOPES, { n: 1 }), refresh: "rt_gen1_tesla" });
       }
-
-      if (grantType === "refresh_token") {
-        const usedRt = bodyParams.get("refresh_token");
-        if (usedRt === "rt_gen1_tesla") {
-          return {
-            ok: true,
-            status: 200,
-            async json() {
-              return {
-                access_token: "at_gen2_tesla_rotated",
-                refresh_token: "rt_gen2_tesla_rotated",
-                expires_in: 3600,
-                token_type: "Bearer",
-              };
-            },
-            async text() {
-              return "";
-            },
-          };
+      if (body.get("grant_type") === "refresh_token") {
+        if (body.get("refresh_token") === "rt_gen1_tesla") {
+          return tokenResponse({ access: accessTokenWithScopes(DEFAULT_SCOPES, { n: 2 }), refresh: "rt_gen2_tesla_rotated" });
         }
-        return {
-          ok: false,
-          status: 400,
-          async json() {
-            return { error: "invalid_grant" };
-          },
-          async text() {
-            return "";
-          },
-        };
+        return httpResponse(400, { error: "invalid_grant" });
       }
+      throw new Error("unexpected grant_type");
+    };
+    const h = makeOAuthHarness({ fetchImpl });
+    const id = "participant-77777777";
 
-      throw new Error(`Unexpected grant_type: ${grantType}`);
-    });
-
-    const oauthService = new TeslaOAuthService({
-      secrets: provider,
-      keyProvider,
-      stateStore,
-      connectionStore,
-      auditSink,
-      getGateContext: () => makeOAuthEnabledGateContext({ teslaLiveHttpEnabled: true }),
-      fetchImpl: fetchMock,
-      now: () => currentTime,
-    });
-
-    // 1. Stale step-up (> 10 min old) must be rejected (`ADR-VC-001`)
-    const staleAuthSec = Math.floor(currentTime.getTime() / 1000) - 900;
+    // 1. Stale step-up (> 10 min old) must be rejected (ADR-VC-001).
     await expect(
-      oauthService.startOAuthLinking({
-        participantId: "participant-77777777",
-        authTimeEpochSeconds: staleAuthSec,
-      }),
+      h.service.startOAuthLinking({ participantId: id, authTimeEpochSeconds: Math.floor(NOW_MS() / 1000) - 900 }),
     ).rejects.toMatchObject({ code: "REAUTH_REQUIRED", statusCode: 401 });
 
-    // 2. Fresh step-up succeeds (start #1 used to prove wrong cookie binding burns/rejects state)
-    const freshAuthSec = Math.floor(currentTime.getTime() / 1000) - 60;
-    const wrongCookieAttempt = await oauthService.startOAuthLinking({
-      participantId: "participant-77777777",
-      authTimeEpochSeconds: freshAuthSec,
-    });
-    const wrongAttemptState = new URL(wrongCookieAttempt.authorizeUrl).searchParams.get("state")!;
-
+    // 2. Wrong cookie binding burns the state and is rejected.
+    const wrong = await h.start(id);
     await expect(
-      oauthService.handleOAuthCallback({
-        query: { code: "valid_authorization_code_123", state: wrongAttemptState },
-        browserBindingCookieValue: "wrong-cookie-binding-value-attacker-session",
-      }),
+      h.service.handleOAuthCallback({ query: { code: "valid_authorization_code_123", state: wrong.state }, browserBindingCookieValue: "wrong-cookie-binding-value-attacker-session" }),
     ).rejects.toMatchObject({ code: "INVALID_OR_EXPIRED_STATE" });
 
-    // 3. Fresh legitimate OAuth start + callback succeeds and exchanges code server-side
-    const startRes = await oauthService.startOAuthLinking({
-      participantId: "participant-77777777",
-      authTimeEpochSeconds: freshAuthSec,
-    });
-    const authUrl = new URL(startRes.authorizeUrl);
-    expect(authUrl.origin + authUrl.pathname).toBe("https://auth.tesla.com/oauth2/v3/authorize");
-    expect(authUrl.searchParams.get("redirect_uri")).toBe(TESLA_OAUTH_REDIRECT_URI);
-    expect(authUrl.searchParams.get("code_challenge_method")).toBe("S256");
-    capturedCodeChallenge = authUrl.searchParams.get("code_challenge")!;
-    const rawState = authUrl.searchParams.get("state")!;
+    // 3. Legitimate flow exchanges the code server-side.
+    const good = await h.start(id);
+    expect(good.url.origin + good.url.pathname).toBe("https://auth.tesla.com/oauth2/v3/authorize");
+    expect(good.url.searchParams.get("redirect_uri")).toBe(TESLA_OAUTH_REDIRECT_URI);
+    expect(good.url.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(good.url.searchParams.get("require_requested_scopes")).toBe("true");
+    capturedCodeChallenge = good.url.searchParams.get("code_challenge")!;
+    const cb = await h.service.handleOAuthCallback({ query: { code: "valid_authorization_code_123", state: good.state }, browserBindingCookieValue: good.cookie });
+    expect(cb.participantId).toBe(id);
+    expect(cb.virtualKeyPairingRecommended).toBe(true);
 
-    const callbackRes = await oauthService.handleOAuthCallback({
-      query: { code: "valid_authorization_code_123", state: rawState },
-      browserBindingCookieValue: startRes.browserBindingCookieValue,
-    });
-    expect(callbackRes.participantId).toBe("participant-77777777");
-    expect(callbackRes.virtualKeyPairingRecommended).toBe(true);
-
-    // 4. Replaying the exact same `state` a second time MUST fail
+    // 4. Replaying the same state fails and makes no further network call.
+    const callsBeforeReplay = h.fetchMock.mock.calls.length;
     await expect(
-      oauthService.handleOAuthCallback({
-        query: { code: "valid_authorization_code_123", state: rawState },
-        browserBindingCookieValue: startRes.browserBindingCookieValue,
-      }),
+      h.service.handleOAuthCallback({ query: { code: "valid_authorization_code_123", state: good.state }, browserBindingCookieValue: good.cookie }),
     ).rejects.toMatchObject({ code: "INVALID_OR_EXPIRED_STATE" });
+    expect(h.fetchMock.mock.calls.length).toBe(callsBeforeReplay);
 
-    // 5. Access token is valid at generation 1 without hitting refresh
-    const validGen1 = await oauthService.getValidAccessToken("participant-77777777");
-    expect(validGen1.accessToken).toBe("at_gen1_tesla");
-    expect(validGen1.tokenGeneration).toBe(1);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // 5. Generation 1 token is served without refresh.
+    const gen1 = await h.service.getValidAccessToken(id);
+    expect(gen1.tokenGeneration).toBe(1);
+    expect(h.fetchMock).toHaveBeenCalledTimes(1);
 
-    // 6. Advance clock past 1-hour access-token expiry -> rotates refresh_token to generation 2
-    currentTime = new Date("2026-11-29T23:05:00Z");
-    const rotatedGen2 = await oauthService.getValidAccessToken("participant-77777777");
-    expect(rotatedGen2.accessToken).toBe("at_gen2_tesla_rotated");
-    expect(rotatedGen2.tokenGeneration).toBe(2);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // 6. Past expiry -> rotation to generation 2.
+    h.setNow(new Date("2026-11-29T23:05:00Z"));
+    const gen2 = await h.service.getValidAccessToken(id);
+    expect(gen2.tokenGeneration).toBe(2);
+    expect(h.fetchMock).toHaveBeenCalledTimes(2);
 
-    // 7. Next refresh receives `invalid_grant` -> marks `reauth_required`
-    currentTime = new Date("2026-11-30T00:15:00Z");
-    await expect(
-      oauthService.getValidAccessToken("participant-77777777"),
-    ).rejects.toMatchObject({ code: "TOKEN_REFRESH_REAUTH_REQUIRED" });
-
-    const connAfterInvalidGrant = await connectionStore.getConnection("participant-77777777");
-    expect(connAfterInvalidGrant?.status).toBe("reauth_required");
+    // 7. invalid_grant -> reauth_required.
+    h.setNow(new Date("2026-11-30T00:15:00Z"));
+    await expect(h.service.getValidAccessToken(id)).rejects.toMatchObject({ code: "TOKEN_REFRESH_REAUTH_REQUIRED" });
+    // (rt_gen2 is unknown to the mock -> invalid_grant)
+    expect((await h.connectionStore.getConnection(id))?.status).toBe("reauth_required");
   });
 
   it("prepares partner account registration (`POST /api/1/partner_accounts`) and Virtual Key pairing", async () => {
     const { provider, keyPair } = createTestSecretsProvider();
     const connectionStore = new InMemoryTeslaConnectionStore();
-    const auditSink = new InMemoryVehicleConnectPlatformAuditSink();
+    const audit = createTeslaAuditEmitter(createPlatformAuditWriter({ platformSink: new MemoryAuditSink() }));
     const calls: string[] = [];
 
     const partnerFetch = vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push(`${init?.method ?? "GET"} ${url}`);
-
-      if (url === TESLA_PUBLIC_KEY_URL) {
-        return {
-          ok: true,
-          status: 200,
-          async text() {
-            return keyPair.publicKeyPem;
-          },
-          async json() {
-            return {};
-          },
-        };
-      }
+      if (url === TESLA_PUBLIC_KEY_URL) return { ...httpResponse(200, keyPair.publicKeyPem), text: async () => keyPair.publicKeyPem };
       if (url === TESLA_OAUTH_TOKEN_URL) {
         const form = new URLSearchParams(String(init?.body ?? ""));
         expect(form.get("grant_type")).toBe("client_credentials");
         expect(form.get("audience")).toBe(TESLA_FLEET_API_NA_BASE_URL);
-        return {
-          ok: true,
-          status: 200,
-          async json() {
-            return {
-              access_token: "partner_client_credentials_jwt",
-              expires_in: 3600,
-              token_type: "Bearer",
-            };
-          },
-          async text() {
-            return "";
-          },
-        };
+        return httpResponse(200, { access_token: "partner_client_credentials_jwt", expires_in: 3600, token_type: "Bearer" });
       }
       if (url === `${TESLA_FLEET_API_NA_BASE_URL}/api/1/partner_accounts`) {
         const body = JSON.parse(String(init?.body ?? "{}")) as { domain?: string };
         expect(body.domain).toBe(TESLA_PARTNER_DOMAIN);
-        return {
-          ok: true,
-          status: 200,
-          async json() {
-            return {
-              response: {
-                domain: TESLA_PARTNER_DOMAIN,
-                public_key: keyPair.publicKeyPem,
-              },
-            };
-          },
-          async text() {
-            return "";
-          },
-        };
+        return httpResponse(200, { response: { domain: TESLA_PARTNER_DOMAIN, public_key: keyPair.publicKeyPem } });
       }
       throw new Error(`Unexpected URL: ${url}`);
     });
@@ -490,8 +310,8 @@ describe("Vehicle Connect — Tesla Fleet API Registration & Security Architectu
     const partnerService = new TeslaPartnerService({
       secrets: provider,
       connectionStore,
-      auditSink,
-      getGateContext: () => makeOAuthEnabledGateContext({ teslaLiveHttpEnabled: true }),
+      audit,
+      getGateContext: () => gateContext(),
       fetchImpl: partnerFetch,
     });
 
@@ -499,27 +319,12 @@ describe("Vehicle Connect — Tesla Fleet API Registration & Security Architectu
     expect(readiness.readyForLiveRegistration).toBe(true);
     expect(readiness.virtualKeyPairingUrl).toBe("https://tesla.com/_ak/connect.nexcortiq.us");
 
-    const regResult = await partnerService.registerPartnerAccount({
-      operatorId: "rcsuperadmin:founder-1",
-    });
+    const regResult = await partnerService.registerPartnerAccount({ operatorId: "rcsuperadmin:founder-1" });
     expect(regResult.domain).toBe("connect.nexcortiq.us");
-    expect(calls).toEqual([
-      `GET ${TESLA_PUBLIC_KEY_URL}`,
-      `POST ${TESLA_OAUTH_TOKEN_URL}`,
-      `POST ${TESLA_FLEET_API_NA_BASE_URL}/api/1/partner_accounts`,
-    ]);
+    expect(calls).toEqual([`GET ${TESLA_PUBLIC_KEY_URL}`, `POST ${TESLA_OAUTH_TOKEN_URL}`, `POST ${TESLA_FLEET_API_NA_BASE_URL}/api/1/partner_accounts`]);
 
     const keyProvider = new LocalSimulationDataKeyProvider(TEST_SIM_MASTER_SECRET);
-    const dummyEnv = await sealTokenEnvelope(
-      "tok",
-      {
-        purpose: "vc-oauth-access-token",
-        subjectId: "part-vk:conn-vk",
-        manufacturer: "tesla",
-        generation: 1,
-      },
-      keyProvider,
-    );
+    const dummyEnv = await sealTokenEnvelope("tok", { purpose: "vc-oauth-access-token", subjectId: "part-vk:conn-vk", manufacturer: "tesla", generation: 1 }, keyProvider);
     await connectionStore.upsertInitialConnection({
       connectionId: "conn-vk",
       participantId: "part-vk",
@@ -537,122 +342,29 @@ describe("Vehicle Connect — Tesla Fleet API Registration & Security Architectu
       lastRefreshedAt: new Date().toISOString(),
       revokedAt: null,
     });
-
     const vk = await partnerService.initiateVirtualKeyPairing("part-vk");
     expect(vk.pairingUrl).toBe(buildTeslaVirtualKeyPairingUrl("connect.nexcortiq.us"));
-    expect((await connectionStore.getConnection("part-vk"))?.virtualKeyStatus).toBe(
-      "pairing_initiated",
-    );
+    expect((await connectionStore.getConnection("part-vk"))?.virtualKeyStatus).toBe("pairing_initiated");
   });
 
-  it("keeps Tesla emergency integration hard-disabled until dual-control written manufacturer authorization exists", async () => {
-    const auditSink = new InMemoryVehicleConnectPlatformAuditSink();
-    let approvalRecords: ManufacturerApprovalRecord[] = [];
-    let gpsCapabilityState: "pending_manufacturer_approval" | "available" =
-      "pending_manufacturer_approval";
-
-    const allFlagsTrue = readVehicleConnectEnvFlags({
-      VEHICLE_CONNECT_ENABLED: "true",
-      VEHICLE_CONNECT_PUBLIC_PORTAL_ENABLED: "true",
-      VEHICLE_CONNECT_MANUFACTURER_LOCATION_ENABLED: "true",
-      VEHICLE_CONNECT_RECORDED_VIDEO_ENABLED: "true",
-      VEHICLE_CONNECT_LIVE_VIDEO_ENABLED: "true",
-      VEHICLE_CONNECT_TESLA_ENABLED: "true",
-      VEHICLE_CONNECT_TESLA_OAUTH_LINKING_ENABLED: "true",
-      TESLA_EMERGENCY_USE_APPROVED: "true",
-      TESLA_TELEMETRY_ENABLED: "true",
-      TESLA_RECORDED_VIDEO_API_ENABLED: "true",
-      TESLA_LIVE_VIDEO_ENABLED: "true",
-      TESLA_LIVE_HTTP_ENABLED: "true",
-    });
-
-    const adapter = new TeslaVehicleAdapter({
-      getBaseGateContext: () => ({
-        deploymentStage: "staging",
-        envFlags: allFlagsTrue,
-      }),
-      getCapabilityStates: async () => ({
-        ...DEFAULT_TESLA_CAPABILITY_STATES,
-        gpsLocation: gpsCapabilityState,
-      }),
-      getApprovalRecords: async () => approvalRecords,
-      auditSink,
-    });
-
-    const ctx = {
-      participantId: "part-911-test",
-      connectionId: "conn-1",
-      vehicleId: "veh-1",
-      environment: "production" as const,
-      agencyId: "agency-alpha",
-      requestId: "req-1",
-      recipientId: "rec-1",
-      incidentConsentVerified: true,
-      region: "NA",
-      now: () => new Date("2026-11-29T22:00:00Z"),
-    };
-
-    // 1. Capability still `pending_manufacturer_approval` -> blocked
-    const res1 = await adapter.getVehicleLocation(ctx);
-    expect(res1.supported).toBe(false);
-    if (!res1.supported) {
-      expect(res1.code).toBe("CAPABILITY_NOT_AVAILABLE");
-    }
-
-    // 2. Capability marked `available`, but NO `ManufacturerApprovalRecord` -> blocked with MANUFACTURER_APPROVAL_REQUIRED
-    gpsCapabilityState = "available";
-    const res2 = await adapter.getVehicleLocation(ctx);
-    expect(res2.supported).toBe(false);
-    if (!res2.supported) {
-      expect(res2.code).toBe("MANUFACTURER_APPROVAL_REQUIRED");
-      expect(res2.deniedBy).toBe("MANUFACTURER_APPROVAL_RECORD_MISSING");
-    }
-
-    // 3. Self-approval (`approvedBy === secondApprover`) must be rejected by Zod
-    expect(
-      manufacturerApprovalRecordSchema.safeParse({
-        approvalId: "appr-self-invalid",
-        manufacturer: "tesla",
-        capabilities: ["gpsLocation"],
-        regions: ["NA"],
-        emergencyUseAuthorized: true,
-        agreementRef: "TESLA-EMG-2026-001",
-        agreementSha256: "a".repeat(64),
-        approvedBy: "admin-same",
-        secondApprover: "admin-same",
-        approvedAt: "2026-11-01T00:00:00Z",
-        expiresAt: null,
-        revokedAt: null,
-      }).success,
-    ).toBe(false);
-
-    // 4. Valid dual-control ManufacturerApprovalRecord passes the approval gate
-    approvalRecords = [
-      {
-        approvalId: "appr-tesla-na-2026-001",
-        manufacturer: "tesla",
-        capabilities: ["gpsLocation"],
-        regions: ["NA"],
-        emergencyUseAuthorized: true,
-        agreementRef: "TESLA-EMG-2026-001",
-        agreementSha256: "b".repeat(64),
-        approvedBy: "rcsuperadmin:founder",
-        secondApprover: "rcsuperadmin:general-counsel",
-        approvedAt: "2026-11-01T00:00:00Z",
-        expiresAt: "2027-11-01T00:00:00Z",
-        revokedAt: null,
-      },
+  it("partner registration makes ZERO requests while live HTTP, the gate, or a production approval is missing", async () => {
+    const { provider } = createTestSecretsProvider();
+    const audit = createTeslaAuditEmitter(createPlatformAuditWriter({ platformSink: new MemoryAuditSink() }));
+    const spy = vi.fn();
+    const cases = [
+      gateContext({ flags: flagsFrom({}, ["TESLA_LIVE_HTTP_ENABLED"]) }),
+      gateContext({ flags: flagsFrom({}, ["VEHICLE_CONNECT_TESLA_PUBLIC_KEY_ENABLED"]) }),
+      gateContext({ killSwitches: { global: true } }),
+      gateContext({ killSwitches: { manufacturers: { tesla: true } } }),
+      // dev IS live production: needs a human-issued production approval reference.
+      gateContext({ deploymentStage: "dev" }),
+      gateContext({ deploymentStage: "prod", productionApprovalId: "approved" }),
     ];
-    const gatePass = resolveVehicleConnectGate("tesla_emergency_location", {
-      deploymentStage: "staging",
-      envFlags: allFlagsTrue,
-      manufacturer: "tesla",
-      region: "NA",
-      capabilityState: "available",
-      approvalRecords,
-      now: new Date("2026-11-29T22:00:00Z"),
-    });
-    expect(gatePass.allowed).toBe(true);
+    for (const ctx of cases) {
+      const svc = new TeslaPartnerService({ secrets: provider, connectionStore: new InMemoryTeslaConnectionStore(), audit, getGateContext: () => ctx, fetchImpl: spy });
+      await expect(svc.registerPartnerAccount({ operatorId: "rcsuperadmin:founder-1", verifyHostedPublicKeyFirst: false })).rejects.toThrow(/Refusing/);
+    }
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it("verifies apps/vehicle-connect Route Handlers (.well-known PEM, /api/auth/tesla/start, /api/auth/tesla/callback)", async () => {
@@ -660,7 +372,7 @@ describe("Vehicle Connect — Tesla Fleet API Registration & Security Architectu
     const keyProvider = new LocalSimulationDataKeyProvider(TEST_SIM_MASTER_SECRET);
     const stateStore = new InMemoryTeslaOAuthStateStore();
     const connectionStore = new InMemoryTeslaConnectionStore();
-    const auditSink = new InMemoryVehicleConnectPlatformAuditSink();
+    const audit = createTeslaAuditEmitter(createPlatformAuditWriter({ platformSink: new MemoryAuditSink() }));
     const bffHmacSecret = "bff-internal-hmac-secret-test-value-64chars";
 
     const oauthService = new TeslaOAuthService({
@@ -668,29 +380,15 @@ describe("Vehicle Connect — Tesla Fleet API Registration & Security Architectu
       keyProvider,
       stateStore,
       connectionStore,
-      auditSink,
-      getGateContext: () => makeOAuthEnabledGateContext({ teslaLiveHttpEnabled: true }),
-      fetchImpl: async () => ({
-        ok: true,
-        status: 200,
-        async json() {
-          return {
-            access_token: "at_from_route_test",
-            refresh_token: "rt_from_route_test",
-            expires_in: 3600,
-            token_type: "Bearer",
-          };
-        },
-        async text() {
-          return "";
-        },
-      }),
+      audit,
+      getGateContext: () => gateContext(),
+      fetchImpl: async () => tokenResponse({ access: accessTokenWithScopes(DEFAULT_SCOPES), refresh: "rt_from_route_test" }),
     });
     const partnerService = new TeslaPartnerService({
       secrets: provider,
       connectionStore,
-      auditSink,
-      getGateContext: () => makeOAuthEnabledGateContext({ teslaLiveHttpEnabled: false }),
+      audit,
+      getGateContext: () => gateContext({ flags: flagsFrom({}, ["TESLA_LIVE_HTTP_ENABLED"]) }),
     });
 
     const lambdaHandler = createVehicleConnectTeslaHttpHandler({
@@ -698,7 +396,7 @@ describe("Vehicle Connect — Tesla Fleet API Registration & Security Architectu
       partnerService,
       secrets: provider,
       getBffHmacSecret: async () => bffHmacSecret,
-      getGateContext: () => makeOAuthEnabledGateContext({ teslaLiveHttpEnabled: true }),
+      getGateContext: () => gateContext(),
     });
 
     const bridgeFetch: typeof fetch = async (input, init) => {
@@ -737,6 +435,7 @@ describe("Vehicle Connect — Tesla Fleet API Registration & Security Architectu
       VC_PARTICIPANT_USER_POOL_ID: "us-east-1_VcPartPool99",
       VEHICLE_CONNECT_ENABLED: "true",
       VEHICLE_CONNECT_PUBLIC_PORTAL_ENABLED: "true",
+      VEHICLE_CONNECT_REGISTRATION_ENABLED: "true",
       VEHICLE_CONNECT_TESLA_ENABLED: "true",
       VEHICLE_CONNECT_TESLA_OAUTH_LINKING_ENABLED: "true",
       VEHICLE_CONNECT_TESLA_PUBLIC_KEY_ENABLED: "true",
@@ -836,3 +535,7 @@ describe("Vehicle Connect — Tesla Fleet API Registration & Security Architectu
     expect(callbackRes.cookies.get(VC_TESLA_OAUTH_BINDING_COOKIE)?.value).toBe("");
   });
 });
+
+function NOW_MS(): number {
+  return new Date("2026-11-29T22:00:00.000Z").getTime();
+}

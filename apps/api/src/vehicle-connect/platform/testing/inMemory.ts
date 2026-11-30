@@ -1,6 +1,13 @@
 /** In-memory fakes for local development and automated tests. NEVER bound in production-class stages. */
 import { createHash } from "node:crypto";
-import type { VcObjectVersionRef, VcPlatformAuditEvent, VcRetentionCandidate } from "rapid-cortex-shared/vehicle-connect/platform";
+import type {
+  VehicleConnectManufacturerApprovalProposal,
+  VehicleConnectManufacturerApprovalRecord,
+  VehicleConnectObjectVersionRef,
+  VehicleConnectPlatformAuditEvent,
+  VehicleConnectRetentionCandidate,
+} from "rapid-cortex-shared/vehicle-connect/platform";
+import type { ApprovalStorePort, ManufacturerSessionRef, ManufacturerSessionRegistryPort } from "../approvals/manufacturerApprovalService.js";
 import type {
   AgencyAuditPort,
   AuditSinkPort,
@@ -26,8 +33,8 @@ export class FixedClock implements Clock {
 }
 
 export class MemoryAuditSink implements AuditSinkPort {
-  readonly events: VcPlatformAuditEvent[] = [];
-  async put(event: VcPlatformAuditEvent): Promise<void> {
+  readonly events: VehicleConnectPlatformAuditEvent[] = [];
+  async put(event: VehicleConnectPlatformAuditEvent): Promise<void> {
     this.events.push(event);
   }
 }
@@ -39,7 +46,7 @@ export class MemoryAgencyAudit implements AgencyAuditPort {
   }
 }
 
-const refKey = (r: VcObjectVersionRef) => `${r.bucket}\u0000${r.key}\u0000${r.versionId}`;
+const refKey = (r: VehicleConnectObjectVersionRef) => `${r.bucket}\u0000${r.key}\u0000${r.versionId}`;
 
 interface StoredObject {
   bytes: Uint8Array;
@@ -52,13 +59,13 @@ export class MemoryObjectStore implements ObjectStorePort {
   readonly deleted: string[] = [];
   failDeleteFor = new Set<string>();
 
-  put(ref: VcObjectVersionRef, bytes: Uint8Array, lock?: Partial<ObjectLockState>): void {
+  put(ref: VehicleConnectObjectVersionRef, bytes: Uint8Array, lock?: Partial<ObjectLockState>): void {
     this.objects.set(refKey(ref), { bytes, lock: { legalHold: "OFF", retainUntil: null, mode: null, ...lock } });
   }
-  has(ref: VcObjectVersionRef): boolean {
+  has(ref: VehicleConnectObjectVersionRef): boolean {
     return this.objects.has(refKey(ref));
   }
-  async getVersionStream(ref: VcObjectVersionRef): Promise<AsyncIterable<Uint8Array>> {
+  async getVersionStream(ref: VehicleConnectObjectVersionRef): Promise<AsyncIterable<Uint8Array>> {
     this.streamReads.push(refKey(ref));
     const obj = this.objects.get(refKey(ref));
     if (!obj) throw new Error("NoSuchVersion");
@@ -68,17 +75,17 @@ export class MemoryObjectStore implements ObjectStorePort {
       for (let i = 0; i < bytes.length; i += 4) yield bytes.subarray(i, i + 4);
     })();
   }
-  async getObjectLockState(ref: VcObjectVersionRef): Promise<ObjectLockState> {
+  async getObjectLockState(ref: VehicleConnectObjectVersionRef): Promise<ObjectLockState> {
     const obj = this.objects.get(refKey(ref));
     // A missing version has nothing to protect; report neutral state so deletes stay idempotent.
     return obj ? obj.lock : { legalHold: "OFF", retainUntil: null, mode: null };
   }
-  async deleteVersion(ref: VcObjectVersionRef): Promise<void> {
+  async deleteVersion(ref: VehicleConnectObjectVersionRef): Promise<void> {
     if (this.failDeleteFor.has(refKey(ref))) throw new Error("transient delete failure");
     this.deleted.push(refKey(ref));
     this.objects.delete(refKey(ref));
   }
-  async copyVersion(source: VcObjectVersionRef, destinationBucket: string, destinationKey: string): Promise<VcObjectVersionRef> {
+  async copyVersion(source: VehicleConnectObjectVersionRef, destinationBucket: string, destinationKey: string): Promise<VehicleConnectObjectVersionRef> {
     const obj = this.objects.get(refKey(source));
     if (!obj) throw new Error("NoSuchVersion");
     const dest = { bucket: destinationBucket, key: destinationKey, versionId: `copy-${this.objects.size + 1}` };
@@ -88,12 +95,12 @@ export class MemoryObjectStore implements ObjectStorePort {
 }
 
 export class MemoryScanResults implements ScanResultPort {
-  private readonly results = new Map<string, { version: VcObjectVersionRef; rawStatus: string | null; scannedAt: string }>();
+  private readonly results = new Map<string, { version: VehicleConnectObjectVersionRef; rawStatus: string | null; scannedAt: string }>();
   /** `resultVersion` lets tests simulate a result recorded for a DIFFERENT version than the one looked up. */
-  set(ref: VcObjectVersionRef, rawStatus: string | null, scannedAt = "2026-06-01T00:00:00.000Z", resultVersion: VcObjectVersionRef = ref): void {
+  set(ref: VehicleConnectObjectVersionRef, rawStatus: string | null, scannedAt = "2026-06-01T00:00:00.000Z", resultVersion: VehicleConnectObjectVersionRef = ref): void {
     this.results.set(refKey(ref), { version: resultVersion, rawStatus, scannedAt });
   }
-  async getScanResult(ref: VcObjectVersionRef) {
+  async getScanResult(ref: VehicleConnectObjectVersionRef) {
     return this.results.get(refKey(ref));
   }
 }
@@ -121,12 +128,12 @@ export class MemoryMediaRecords implements MediaRecordStore {
 }
 
 export class MemoryRetentionSource implements RetentionCandidateSource {
-  constructor(public candidates: VcRetentionCandidate[]) {}
+  constructor(public candidates: VehicleConnectRetentionCandidate[]) {}
   readonly removed: string[] = [];
   async list(limit: number) {
     return this.candidates.slice(0, limit);
   }
-  async removeRecord(c: VcRetentionCandidate) {
+  async removeRecord(c: VehicleConnectRetentionCandidate) {
     this.removed.push(c.id);
     this.candidates = this.candidates.filter((x) => x.id !== c.id);
   }
@@ -146,3 +153,52 @@ export class MemoryPurgeLedger implements PurgeLedger {
 }
 
 export const sha256Hex = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+
+// ---- Manufacturer approval workflow fakes ----------------------------------------------------
+
+export class MemoryApprovalStore implements ApprovalStorePort {
+  readonly proposals = new Map<string, VehicleConnectManufacturerApprovalProposal>();
+  readonly records = new Map<string, VehicleConnectManufacturerApprovalRecord>();
+  async getProposal(id: string) {
+    return this.proposals.get(id);
+  }
+  async createProposal(p: VehicleConnectManufacturerApprovalProposal) {
+    if (this.proposals.has(p.approvalId) || this.records.has(p.approvalId)) return false;
+    this.proposals.set(p.approvalId, p);
+    return true;
+  }
+  async deleteProposal(id: string) {
+    this.proposals.delete(id);
+  }
+  async getRecord(id: string) {
+    return this.records.get(id);
+  }
+  async createRecord(r: VehicleConnectManufacturerApprovalRecord) {
+    if (this.records.has(r.approvalId)) return false;
+    this.records.set(r.approvalId, r);
+    return true;
+  }
+  async replaceRecord(r: VehicleConnectManufacturerApprovalRecord) {
+    this.records.set(r.approvalId, r);
+  }
+  async listRecords() {
+    return [...this.records.values()];
+  }
+}
+
+export class MemorySessionRegistry implements ManufacturerSessionRegistryPort {
+  readonly sessions = new Map<string, ManufacturerSessionRef>();
+  readonly terminated: Array<{ sessionId: string; reason: string }> = [];
+  failTerminationFor = new Set<string>();
+  add(s: ManufacturerSessionRef): void {
+    this.sessions.set(s.sessionId, s);
+  }
+  async listActiveSessions(filter: { manufacturer: string; capabilities: readonly string[] }) {
+    return [...this.sessions.values()].filter((s) => s.manufacturer === filter.manufacturer && filter.capabilities.includes(s.capability));
+  }
+  async terminateSession(sessionId: string, reason: string) {
+    if (this.failTerminationFor.has(sessionId)) throw new Error("terminate failed");
+    this.sessions.delete(sessionId);
+    this.terminated.push({ sessionId, reason });
+  }
+}

@@ -14,3 +14,5 @@ export * from "./audit.js";
 export * from "./entitlements.js";
 export * from "./simulation.js";
 export * from "./schemas.js";
+/** @deprecated legacy VcX names; see compat.ts */
+export * from "./compat.js";

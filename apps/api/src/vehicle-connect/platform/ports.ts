@@ -3,11 +3,11 @@
  * are testable with in-memory fakes and can later be bound to DynamoDB / S3 / GuardDuty adapters.
  */
 import type {
-  VcMediaInspectionReport,
-  VcMediaState,
-  VcObjectVersionRef,
-  VcPlatformAuditEvent,
-  VcRetentionCandidate,
+  VehicleConnectMediaInspectionReport,
+  VehicleConnectMediaState,
+  VehicleConnectObjectVersionRef,
+  VehicleConnectPlatformAuditEvent,
+  VehicleConnectRetentionCandidate,
 } from "rapid-cortex-shared/vehicle-connect/platform";
 
 export interface Clock {
@@ -16,7 +16,7 @@ export interface Clock {
 export const systemClock: Clock = { now: () => new Date() };
 
 export interface AuditSinkPort {
-  put(event: VcPlatformAuditEvent): Promise<void>;
+  put(event: VehicleConnectPlatformAuditEvent): Promise<void>;
 }
 
 /** Agency-scoped audit infrastructure receives only the correlation-id projection. */
@@ -41,11 +41,11 @@ export interface ObjectLockState {
 /** Object storage port. There is deliberately NO governance-bypass option anywhere on this port. */
 export interface ObjectStorePort {
   /** Streams an exact object version. MUST only be called after a passing malware scan. */
-  getVersionStream(ref: VcObjectVersionRef): Promise<AsyncIterable<Uint8Array>>;
-  getObjectLockState(ref: VcObjectVersionRef): Promise<ObjectLockState>;
+  getVersionStream(ref: VehicleConnectObjectVersionRef): Promise<AsyncIterable<Uint8Array>>;
+  getObjectLockState(ref: VehicleConnectObjectVersionRef): Promise<ObjectLockState>;
   /** Deletes one explicit version. Missing versions must resolve (idempotent). */
-  deleteVersion(ref: VcObjectVersionRef): Promise<void>;
-  copyVersion(source: VcObjectVersionRef, destinationBucket: string, destinationKey: string): Promise<VcObjectVersionRef>;
+  deleteVersion(ref: VehicleConnectObjectVersionRef): Promise<void>;
+  copyVersion(source: VehicleConnectObjectVersionRef, destinationBucket: string, destinationKey: string): Promise<VehicleConnectObjectVersionRef>;
 }
 
 export interface ScanResultPort {
@@ -53,21 +53,21 @@ export interface ScanResultPort {
    * Raw GuardDuty status plus the version the result was produced for, or undefined if none is recorded.
    * Callers MUST compare `version` with the version they intend to use.
    */
-  getScanResult(ref: VcObjectVersionRef): Promise<{ version: VcObjectVersionRef; rawStatus: string | null; scannedAt: string } | undefined>;
+  getScanResult(ref: VehicleConnectObjectVersionRef): Promise<{ version: VehicleConnectObjectVersionRef; rawStatus: string | null; scannedAt: string } | undefined>;
 }
 
 /** Sandboxed inspector (restricted IAM/network/resources). Invoked only after a passing scan. */
 export interface MediaInspectorPort {
-  inspect(ref: VcObjectVersionRef): Promise<Omit<VcMediaInspectionReport, "sha256">>;
+  inspect(ref: VehicleConnectObjectVersionRef): Promise<Omit<VehicleConnectMediaInspectionReport, "sha256">>;
 }
 
 export interface MediaRecord {
   evidenceId: string;
   agencyId?: string;
   participantId: string;
-  state: VcMediaState;
+  state: VehicleConnectMediaState;
   /** The version the participant uploaded. All decisions bind to it. */
-  version: VcObjectVersionRef;
+  version: VehicleConnectObjectVersionRef;
   sha256?: string;
   rejectionCode?: string;
   correlationId: string;
@@ -76,13 +76,13 @@ export interface MediaRecord {
 export interface MediaRecordStore {
   get(evidenceId: string): Promise<MediaRecord | undefined>;
   /** Conditional transition: succeeds only when the current state equals `from`. */
-  transition(evidenceId: string, from: VcMediaState, to: VcMediaState, patch?: Partial<MediaRecord>): Promise<boolean>;
+  transition(evidenceId: string, from: VehicleConnectMediaState, to: VehicleConnectMediaState, patch?: Partial<MediaRecord>): Promise<boolean>;
 }
 
 export interface RetentionCandidateSource {
-  list(limit: number): Promise<VcRetentionCandidate[]>;
+  list(limit: number): Promise<VehicleConnectRetentionCandidate[]>;
   /** Removes the metadata row after S3 versions are gone. Must be idempotent. */
-  removeRecord(candidate: VcRetentionCandidate): Promise<void>;
+  removeRecord(candidate: VehicleConnectRetentionCandidate): Promise<void>;
 }
 
 export interface PurgeLedger {

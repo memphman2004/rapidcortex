@@ -16,8 +16,8 @@ import {
   evaluateInspectionReport,
   mapGuardDutyScanStatus,
   sameObjectVersion,
-  type VcMediaState,
-  type VcValidationDecision,
+  type VehicleConnectMediaState,
+  type VehicleConnectValidationDecision,
 } from "rapid-cortex-shared/vehicle-connect/platform";
 import type { MediaInspectorPort, MediaRecord, MediaRecordStore, ObjectStorePort, ScanResultPort } from "../ports.js";
 import type { PlatformAuditWriter } from "../audit/platformAuditWriter.js";
@@ -35,7 +35,7 @@ export interface PostScanValidatorDeps {
 }
 
 export type ValidateOutcome =
-  | { finalState: VcMediaState; promoted?: undefined; participantMessage?: string; reason: string }
+  | { finalState: VehicleConnectMediaState; promoted?: undefined; participantMessage?: string; reason: string }
   | { finalState: "AVAILABLE"; promoted: { bucket: string; key: string; versionId: string }; sha256: string; reason: "PROMOTED" };
 
 /** Streams the exact object version and computes the authoritative SHA-256 without buffering the file. */
@@ -45,7 +45,7 @@ export async function streamSha256(stream: AsyncIterable<Uint8Array>): Promise<s
   return hash.digest("hex");
 }
 
-async function move(deps: PostScanValidatorDeps, id: string, from: VcMediaState, to: VcMediaState, patch: Partial<MediaRecord> = {}): Promise<boolean> {
+async function move(deps: PostScanValidatorDeps, id: string, from: VehicleConnectMediaState, to: VehicleConnectMediaState, patch: Partial<MediaRecord> = {}): Promise<boolean> {
   assertMediaTransition(from, to);
   return deps.records.transition(id, from, to, patch);
 }
@@ -98,7 +98,7 @@ export async function validateScannedMedia(deps: PostScanValidatorDeps, evidence
   await move(deps, evidenceId, "SCANNING", "SCAN_PASSED");
   await move(deps, evidenceId, "SCAN_PASSED", "VALIDATION_PENDING");
 
-  let decision: VcValidationDecision;
+  let decision: VehicleConnectValidationDecision;
   let sha256 = "";
   try {
     sha256 = await streamSha256(await deps.store.getVersionStream(record.version));

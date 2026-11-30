@@ -5,7 +5,7 @@
  */
 import { createHmac } from "node:crypto";
 
-export interface VcSimulatedVehicle {
+export interface VehicleConnectSimulatedVehicle {
   vehicleId: string;
   participantId: string;
   lat: number;
@@ -20,7 +20,7 @@ export interface VcSimulatedVehicle {
   phoneE164: string;
 }
 
-export interface VcMatchRequest {
+export interface VehicleConnectMatchRequest {
   incidentLat: number;
   incidentLon: number;
   radiusMeters: number;
@@ -30,7 +30,7 @@ export interface VcMatchRequest {
   maxCandidates?: number;
 }
 
-export interface VcMatchCandidate {
+export interface VehicleConnectMatchCandidate {
   /** Opaque per-request pseudonym; cannot be reversed or correlated across requests. */
   candidateRef: string;
   distanceBand: "under_100m" | "100_250m" | "250_500m" | "500_1000m" | "over_1000m";
@@ -47,7 +47,7 @@ export function haversineMeters(aLat: number, aLon: number, bLat: number, bLon: 
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
 }
 
-function band(distance: number): VcMatchCandidate["distanceBand"] {
+function band(distance: number): VehicleConnectMatchCandidate["distanceBand"] {
   if (distance < 100) return "under_100m";
   if (distance < 250) return "100_250m";
   if (distance < 500) return "250_500m";
@@ -56,12 +56,12 @@ function band(distance: number): VcMatchCandidate["distanceBand"] {
 }
 
 export function matchSimulatedVehicles(
-  vehicles: readonly VcSimulatedVehicle[],
-  req: VcMatchRequest,
+  vehicles: readonly VehicleConnectSimulatedVehicle[],
+  req: VehicleConnectMatchRequest,
   pseudonymKey: string,
-): VcMatchCandidate[] {
+): VehicleConnectMatchCandidate[] {
   const nowMs = (req.now ?? new Date()).getTime();
-  const out: VcMatchCandidate[] = [];
+  const out: VehicleConnectMatchCandidate[] = [];
   for (const v of vehicles) {
     if (!v.participating || !v.locationConsentGranted) continue;
     const at = Date.parse(v.positionAt);
@@ -79,6 +79,6 @@ export function matchSimulatedVehicles(
 }
 
 /** What an agency may see. */
-export function toAgencyCandidateView(c: VcMatchCandidate): { candidateRef: string; distanceBand: VcMatchCandidate["distanceBand"] } {
+export function toAgencyCandidateView(c: VehicleConnectMatchCandidate): { candidateRef: string; distanceBand: VehicleConnectMatchCandidate["distanceBand"] } {
   return { candidateRef: c.candidateRef, distanceBand: c.distanceBand };
 }
