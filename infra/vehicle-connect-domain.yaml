@@ -1,0 +1,196 @@
+# NexCort iQ Vehicle Connect — public domain bootstrap (NON-OPERATIONAL).
+#
+# Scope (founder-authorized, limited): establish https://connect.nexcortiq.us with a publicly
+# trusted certificate, a static "Coming Soon" landing page, a reserved-but-disabled OAuth callback
+# route, and a hosting location for the manufacturer public key. Nothing here activates
+# registration, OAuth, manufacturer APIs, telemetry, SMS, or camera access.
+#
+# Hosting convention: private S3 + CloudFront OAC (same pattern as infra/downloads-hosting.yaml).
+# The OAuth callback route is a STATIC S3 object (api/auth/tesla/callback) — no CloudFront Function,
+# no Lambda; the query string is never read, so OAuth is inert by construction.
+# Separate distribution (ADR-VC-002). No IAM roles, no Lambda, no secrets, no compute.
+#
+# Deploy (us-east-1; CloudFront viewer certificates must be us-east-1):
+#   export AWS_PROFILE=rapid-cortex
+#   aws sts get-caller-identity --query Account --output text   # must be 158961537080
+#   aws cloudformation deploy --region us-east-1 --stack-name rapid-cortex-vehicle-connect-domain \
+#     --template-file infra/vehicle-connect-domain.yaml --no-execute-changeset \
+#     --parameter-overrides HostedZoneId=Z00184302UHOEJFOK6AEN CertificateArn=<ISSUED wildcard ARN>
+#   (review the change set, then execute it)
+AWSTemplateFormatVersion: "2010-09-09"
+Description: NexCort iQ Vehicle Connect public domain bootstrap (static landing page, reserved routes, no operational features)
+
+Parameters:
+  DomainName:
+    Type: String
+    Default: connect.nexcortiq.us
+    AllowedPattern: '^[a-z0-9]([a-z0-9.]*[a-z0-9])?$'
+    Description: Public hostname. Must not contain the manufacturer's trademark (manufacturer domain validation).
+  HostedZoneId:
+    Type: String
+    Description: Public Route 53 hosted zone ID that owns DomainName (nexcortiq.us).
+  CertificateArn:
+    Type: String
+    AllowedPattern: '^arn:aws:acm:us-east-1:[0-9]{12}:certificate/[a-f0-9-]+$'
+    Description: ISSUED ACM certificate in us-east-1 that covers DomainName (existing *.nexcortiq.us wildcard).
+  OriginAccessControlId:
+    Type: String
+    Default: E1MB1CZ0FYN9M9
+    AllowedPattern: '^[A-Z0-9]+$'
+    Description: >-
+      Existing CloudFront S3 OAC (sigv4/always) created by rapid-cortex-downloads-prod. Referenced, not modified.
+      The deploy IAM user cannot create OACs; access remains restricted per-distribution by the bucket policy.
+      Swap for a dedicated OAC later (in-place update) once cloudfront:CreateOriginAccessControl is granted.
+  Environment:
+    Type: String
+    Default: prod
+    AllowedValues: [prod]
+    Description: Production host label. This stack is domain-only; it is not an application stage.
+
+Resources:
+  LandingBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub rapid-cortex-vc-landing-${Environment}-${AWS::AccountId}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      VersioningConfiguration:
+        Status: Enabled
+      Tags:
+        - { Key: Project, Value: nexcortiq-vehicle-connect }
+        - { Key: Purpose, Value: domain-bootstrap-landing }
+
+  SecurityHeadersPolicy:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub rapid-cortex-vc-landing-security-${Environment}
+        Comment: Strict headers for the Vehicle Connect bootstrap host
+        SecurityHeadersConfig:
+          StrictTransportSecurity:
+            AccessControlMaxAgeSec: 63072000
+            IncludeSubdomains: true
+            Preload: false
+            Override: true
+          ContentTypeOptions:
+            Override: true
+          FrameOptions:
+            FrameOption: DENY
+            Override: true
+          ReferrerPolicy:
+            ReferrerPolicy: no-referrer
+            Override: true
+          ContentSecurityPolicy:
+            ContentSecurityPolicy: "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            Override: true
+        CustomHeadersConfig:
+          Items:
+            - { Header: Permissions-Policy, Value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()", Override: true }
+            - { Header: X-Robots-Tag, Value: "noindex, nofollow", Override: true }
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub NexCort iQ Vehicle Connect bootstrap (${DomainName})
+        Aliases:
+          - !Ref DomainName
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        ViewerCertificate:
+          AcmCertificateArn: !Ref CertificateArn
+          SslSupportMethod: sni-only
+          MinimumProtocolVersion: TLSv1.2_2021
+        Origins:
+          - Id: LandingS3
+            DomainName: !GetAtt LandingBucket.RegionalDomainName
+            OriginAccessControlId: !Ref OriginAccessControlId
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: LandingS3
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized (no query/cookie/header forwarding)
+          ResponseHeadersPolicyId: !Ref SecurityHeadersPolicy
+        CustomErrorResponses:
+          - { ErrorCode: 403, ResponseCode: 404, ResponsePagePath: /404.html, ErrorCachingMinTTL: 10 }
+          - { ErrorCode: 404, ResponseCode: 404, ResponsePagePath: /404.html, ErrorCachingMinTTL: 10 }
+      Tags:
+        - { Key: Project, Value: nexcortiq-vehicle-connect }
+
+  LandingBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref LandingBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCloudFrontRead
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub ${LandingBucket.Arn}/*
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt LandingBucket.Arn
+              - !Sub ${LandingBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  DnsA:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub ${DomainName}.
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt Distribution.DomainName
+        HostedZoneId: Z2FDTNDATAQYW2 # CloudFront global alias zone
+        EvaluateTargetHealth: false
+
+  DnsAAAA:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub ${DomainName}.
+      Type: AAAA
+      AliasTarget:
+        DNSName: !GetAtt Distribution.DomainName
+        HostedZoneId: Z2FDTNDATAQYW2
+        EvaluateTargetHealth: false
+
+Outputs:
+  LandingBucketName:
+    Value: !Ref LandingBucket
+  DistributionId:
+    Value: !Ref Distribution
+  DistributionDomainName:
+    Value: !GetAtt Distribution.DomainName
+  PublicUrl:
+    Value: !Sub https://${DomainName}
