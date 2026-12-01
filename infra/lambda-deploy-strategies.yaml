@@ -35,6 +35,7 @@ bundled_artifact_path_substrings:
   - AppSamCadMeshStack
   - AppSamQrStack
   - AppSamTranslateStack
+  - AppSamAslStack
   - AppSamSopIntelStack
   - AppSamGrantsStack
   - AppSamGisStack
@@ -135,6 +136,12 @@ stacks:
     template: stack-app-sam-translate.yaml
     strategy: ZIP_BUNDLED
     requires_jose: true
+
+  AppSamAslStack:
+    template: stack-app-sam-asl.yaml
+    strategy: ZIP_BUNDLED
+    requires_jose: true
+    notes: "NexCort iQ Translate — ASL Gateway (Sign-Speak + Sorenson VRI)."
 
   AppSamSopIntelStack:
     template: stack-app-sam-sop-intel.yaml

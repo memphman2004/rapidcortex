@@ -614,6 +614,49 @@ Parameters:
     Type: String
     Default: ""
     Description: When set, AppSamTranslateStack2 uses this existing Translate WS signing secret.
+  IncludeAppSamAslNestedStack:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Provision AppSamAslStack (NexCort iQ Translate — Enterprise ASL Gateway).
+  ExistingAslTableName:
+    Type: String
+    Default: ""
+    Description: When set, AppSamAslStack uses this existing ASL DynamoDB table.
+  ExistingAslMediaBucketName:
+    Type: String
+    Default: ""
+    Description: When set, AppSamAslStack uses this existing ephemeral ASL media bucket.
+  AslPublicTokenSigningSecret:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: HS256 secret for single-session public ASL caller links (overridden locally by deploy.sh).
+  ExistingAslPublicTokenSecretArn:
+    Type: String
+    Default: ""
+    Description: When set, AppSamAslStack uses this existing ASL public token signing secret.
+  SignSpeakV1SecretArn:
+    Type: String
+    Default: ""
+    Description: Optional Secrets Manager ARN for Sign-Speak v1 Bearer API key.
+  SignSpeakLegacySecretArn:
+    Type: String
+    Default: ""
+    Description: Optional Secrets Manager ARN for Sign-Speak X-api-key credential.
+  SorensonVriSecretArn:
+    Type: String
+    Default: ""
+    Description: Optional Secrets Manager ARN for future Sorenson EMBEDDED_API credentials.
+  SorensonWebhookSecretArn:
+    Type: String
+    Default: ""
+    Description: Optional Secrets Manager ARN for Sorenson HMAC webhook verification.
+  EnableAslAutomatedGlobal:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Global fail-closed kill switch for automated ASL (remains false until governance approval).
   ExistingVisionCamerasTableName:
     Type: String
     Default: ""
@@ -1041,6 +1084,7 @@ Conditions:
   HasAppSamAiPrivateApiNestedStack: !Equals [!Ref IncludeAppSamAiPrivateApiNestedStack, "true"]
   HasAppSamCommsIntelNestedStack: !Equals [!Ref IncludeAppSamCommsIntelNestedStack, "true"]
   HasAppSamPreArrivalNestedStack: !Equals [!Ref IncludeAppSamPreArrivalNestedStack, "true"]
+  HasAppSamAslNestedStack: !Equals [!Ref IncludeAppSamAslNestedStack, "true"]
   PilotTestFeaturesOn:
     Fn::Or:
       - !Equals [!Ref PilotTestFeaturesEnabled, "true"]
@@ -4474,6 +4518,48 @@ Resources:
         ExistingTranslateWsSecretArn: !Ref ExistingTranslateWsSecretArn
         ManagedPolicyNamePrefix: !Ref AWS::StackName
 
+  AppSamAslStack:
+    Condition: HasAppSamAslNestedStack
+    Type: AWS::CloudFormation::Stack
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks:
+            - W3005
+    DependsOn: AppSam2Stack
+    Properties:
+      TimeoutInMinutes: 60
+      TemplateURL: nested/stack-app-sam-asl.yaml
+      Parameters:
+        DeploymentStage: !Ref DeploymentStage
+        HttpApiId: !GetAtt AppSam2Stack.Outputs.HttpApiId
+        HttpApiJwtAuthorizerId: "3ui9q4"
+        ImportedCognitoUserPoolId: !GetAtt AppSamStackV2.Outputs.UserPoolId
+        ImportedCognitoWebClientId: !GetAtt AppSamStackV2.Outputs.UserPoolClientId
+        ImportedCognitoIssuer: !GetAtt AppSamStackV2.Outputs.CognitoIssuer
+        AuditTable:
+          Fn::If:
+            - HasDataLayerNestedStack
+            - !GetAtt DataLayerStack.Outputs.AuditTable
+            - !Sub "${DynamoTableNamePrefix}-audit-${DeploymentStage}"
+        AgenciesTable:
+          Fn::If:
+            - HasDataLayerNestedStack
+            - !GetAtt DataLayerStack.Outputs.AgenciesTable
+            - !Sub "${DynamoTableNamePrefix}-agencies-${DeploymentStage}"
+        AppPublicBaseUrl: !Ref AppPublicBaseUrl
+        OpsAlertsTopicArn: !GetAtt AppSam2Stack.Outputs.OpsAlertsTopicArn
+        ExistingAslTableName: !Ref ExistingAslTableName
+        ExistingAslMediaBucketName: !Ref ExistingAslMediaBucketName
+        AslPublicTokenSigningSecret: !Ref AslPublicTokenSigningSecret
+        ExistingAslPublicTokenSecretArn: !Ref ExistingAslPublicTokenSecretArn
+        SignSpeakV1SecretArn: !Ref SignSpeakV1SecretArn
+        SignSpeakLegacySecretArn: !Ref SignSpeakLegacySecretArn
+        SorensonVriSecretArn: !Ref SorensonVriSecretArn
+        SorensonWebhookSecretArn: !Ref SorensonWebhookSecretArn
+        EnableAslAutomatedGlobal: !Ref EnableAslAutomatedGlobal
+        ManagedPolicyNamePrefix: !Ref AWS::StackName
+
   AppSam6Stack:
     Type: AWS::CloudFormation::Stack
     Metadata:
@@ -5437,3 +5523,11 @@ Outputs:
       - HasAppSamAiPrivateApiNestedStack
       - !GetAtt AppSamAiPrivateApiStack.Outputs.AiPrivateApiArn
       - "NOT_DEPLOYED"
+  AslTableName:
+    Condition: HasAppSamAslNestedStack
+    Description: NexCort iQ Translate — ASL DynamoDB table name
+    Value: !GetAtt AppSamAslStack.Outputs.AslTableName
+  AslMediaBucketName:
+    Condition: HasAppSamAslNestedStack
+    Description: NexCort iQ Translate — ASL ephemeral media bucket name
+    Value: !GetAtt AppSamAslStack.Outputs.AslMediaBucketName

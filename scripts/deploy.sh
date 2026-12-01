@@ -356,6 +356,7 @@ sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-c2c.yaml
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-call-assist.yaml"
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-sop-intel.yaml"
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-translate.yaml"
+sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-asl.yaml"
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-sam-6.yaml"
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-app-alarms-2.yaml"
 sam validate --lint --template-file "${ROOT}/infra/nested/stack-data-layer-loadout.yaml"
@@ -989,6 +990,32 @@ if [[ -z "${TRANSIT_CAMERA_PRODUCER_KEY:-}" ]]; then
   echo "Generated TRANSIT_CAMERA_PRODUCER_KEY for this deploy (value not printed)." >&2
 fi
 PARAMS="${PARAMS} TranslateWsSigningSecret=${TRANSLATE_WS_SIGNING_SECRET}"
+if [[ -z "${ASL_PUBLIC_TOKEN_SIGNING_SECRET:-}" ]]; then
+  ASL_PUBLIC_TOKEN_SIGNING_SECRET="$(openssl rand -hex 32)"
+  echo "Generated ASL_PUBLIC_TOKEN_SIGNING_SECRET for this deploy (value not printed)." >&2
+fi
+PARAMS="${PARAMS} AslPublicTokenSigningSecret=${ASL_PUBLIC_TOKEN_SIGNING_SECRET}"
+if [[ -n "${EXISTING_ASL_TABLE_NAME:-}" ]]; then
+  PARAMS="${PARAMS} ExistingAslTableName=${EXISTING_ASL_TABLE_NAME}"
+fi
+if [[ -n "${EXISTING_ASL_MEDIA_BUCKET_NAME:-}" ]]; then
+  PARAMS="${PARAMS} ExistingAslMediaBucketName=${EXISTING_ASL_MEDIA_BUCKET_NAME}"
+fi
+if [[ -n "${EXISTING_ASL_PUBLIC_TOKEN_SECRET_ARN:-}" ]]; then
+  PARAMS="${PARAMS} ExistingAslPublicTokenSecretArn=${EXISTING_ASL_PUBLIC_TOKEN_SECRET_ARN}"
+fi
+if [[ -n "${SIGN_SPEAK_V1_SECRET_ARN:-}" ]]; then
+  PARAMS="${PARAMS} SignSpeakV1SecretArn=${SIGN_SPEAK_V1_SECRET_ARN}"
+fi
+if [[ -n "${SIGN_SPEAK_LEGACY_SECRET_ARN:-}" ]]; then
+  PARAMS="${PARAMS} SignSpeakLegacySecretArn=${SIGN_SPEAK_LEGACY_SECRET_ARN}"
+fi
+if [[ -n "${SORENSON_VRI_SECRET_ARN:-}" ]]; then
+  PARAMS="${PARAMS} SorensonVriSecretArn=${SORENSON_VRI_SECRET_ARN}"
+fi
+if [[ -n "${SORENSON_WEBHOOK_SECRET_ARN:-}" ]]; then
+  PARAMS="${PARAMS} SorensonWebhookSecretArn=${SORENSON_WEBHOOK_SECRET_ARN}"
+fi
 PARAMS="${PARAMS} TransitCameraProducerKey=${TRANSIT_CAMERA_PRODUCER_KEY}"
 if [[ -n "${EXISTING_TRANSIT_CAMERA_PRODUCER_SECRET_ARN:-}" ]]; then
   PARAMS="${PARAMS} ExistingTransitCameraProducerSecretArn=${EXISTING_TRANSIT_CAMERA_PRODUCER_SECRET_ARN}"

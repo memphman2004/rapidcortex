@@ -54,6 +54,7 @@ import {
   isCampusAlertsEnabled,
   isBusinessCardsUiEnabled,
   isAgencyAddonsUiEnabled,
+  isAslTranslationUiEnabled,
 } from "@/lib/runtime-flags";
 import { isVerticalEnabled } from "@/lib/features";
 
@@ -172,6 +173,8 @@ export function isNavFeatureEnabled(feature: string): boolean {
       return isMarketingDashboardEnabled();
     case "agencyAddons":
       return isAgencyAddonsUiEnabled();
+    case "aslTranslation":
+      return isAslTranslationUiEnabled();
     default:
       return true;
   }

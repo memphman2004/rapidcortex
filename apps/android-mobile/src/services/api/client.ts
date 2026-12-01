@@ -21,6 +21,9 @@ const STACK2_PATH_TESTS: RegExp[] = [
   /^\/api\/call-intelligence\//,
   /^\/api\/languages\//,
   /^\/api\/translate(\/|$)/,
+  /^\/api\/asl(\/|$)/,
+  /^\/api\/v1\/asl(\/|$)/,
+  /^\/v1\/asl(\/|$)/,
 ];
 
 function trimTrailingSlash(value: string): string {

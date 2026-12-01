@@ -76,6 +76,8 @@ export const RESERVED_PUBLIC_ROUTE_FIRST_SEGMENTS: readonly string[] = [
   "demo-link",
   /** Translate officer SMS deep link (`/translate/{sessionId}`) — not a jurisdiction slug. */
   "translate",
+  /** Public limited-scope ASL caller portal (`/asl/caller/{token}`) — not a jurisdiction slug. */
+  "asl",
 ];
 
 export function isReservedPublicJurisdictionSlug(slug: string): boolean {

@@ -14,7 +14,8 @@ import { VisionIntelligenceFeed as FeedComponent } from "./VisionIntelligenceFee
 import type { StreamingObservationEntry } from "./VisionIntelligenceFeed";
 import { VisionCameraList } from "./VisionCameraList";
 import { LiveStreamWithTranscript } from "./LiveStreamWithTranscript";
-import { isRapidVisionTranscriptEnabled } from "@/lib/runtime-flags";
+import { isAslTranslationUiEnabled, isRapidVisionTranscriptEnabled } from "@/lib/runtime-flags";
+import { AslSessionWorkspace } from "../asl/AslSessionWorkspace";
 
 const V = {
   bg: "#09080f",
@@ -36,7 +37,7 @@ const V = {
 
 type VisionTokens = typeof V;
 
-type PanelTab = "intelligence" | "cameras" | "live" | "verified";
+type PanelTab = "intelligence" | "cameras" | "live" | "verified" | "asl";
 
 interface Props {
   incidentId: string;
@@ -324,6 +325,9 @@ export function RapidVisionPanel({
               },
               { id: "live" as const, label: "LIVE", badge: activeSessions.length || undefined },
               { id: "verified" as const, label: "VERIFIED", badge: verifiedCount || undefined },
+              ...(isAslTranslationUiEnabled() && activeSessions.length > 0
+                ? [{ id: "asl" as const, label: "ASL", badge: undefined }]
+                : []),
             ]
           ).map((t) => (
             <button
@@ -403,6 +407,22 @@ export function RapidVisionPanel({
             observations={observations.filter((o) => o.verificationStatus === "verified")}
             V={V}
           />
+        ) : null}
+        {tab === "asl" && activeSessions.length > 0 ? (
+          <div style={{ flex: 1, overflow: "auto", padding: 12 }}>
+            <p style={{ fontSize: 11, color: V.text, marginBottom: 8 }}>
+              Authorized live video ASL session ({activeSessions[0].sessionId}). Ensure full upper-body, hands,
+              and facial framing. Background facility camera surveillance is disabled.
+            </p>
+            <AslSessionWorkspace
+              surface="iq_vision"
+              incidentId={incidentId}
+              visionSessionId={activeSessions[0].sessionId}
+              defaultClassification="emergency"
+              compact
+              heading="iQ Vision Authorized Live ASL"
+            />
+          </div>
         ) : null}
       </div>
       <span className="sr-only">

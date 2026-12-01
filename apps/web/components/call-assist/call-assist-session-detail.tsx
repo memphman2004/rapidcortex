@@ -33,6 +33,8 @@ import { CadPushBlock } from "./cad-push-block";
 import { ExternalTransferDirectory } from "./external-transfer-directory";
 import { CallAssistChrome, CallAssistWave } from "./call-assist-chrome";
 import { CallAssistCampaignActions } from "./call-assist-campaign-actions";
+import { AslSessionWorkspace } from "@/components/asl/AslSessionWorkspace";
+import { isAslTranslationUiEnabled } from "@/lib/runtime-flags";
 
 type SessionDto = {
   sessionId: string;
@@ -682,6 +684,26 @@ function SessionBody({
             </button>
           ) : null}
         </div>
+      ) : null}
+      {isAslTranslationUiEnabled() ? (
+        <details className="mt-4 rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+          <summary className="cursor-pointer text-xs font-semibold text-sky-200">
+            Ivorie ASL Accessibility &amp; Human Interpreter (Non-Emergency)
+          </summary>
+          <p className="mt-1 text-[11px] text-slate-400">
+            Supports approved service requests, FAQs, status, and appointments. User confirmation is required before
+            submitting consequential service requests; qualified human interpretation remains available.
+          </p>
+          <div className="mt-3">
+            <AslSessionWorkspace
+              surface="ivorie"
+              callAssistSessionId={session.sessionId}
+              defaultClassification={isTr ? "emergency" : "non_emergency"}
+              compact
+              heading="Ivorie ASL Accessibility Session"
+            />
+          </div>
+        </details>
       ) : null}
     </>
   );

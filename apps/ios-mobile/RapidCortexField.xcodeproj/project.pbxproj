@@ -28,6 +28,7 @@
 		69D1E716FFCE352A17B00483 /* CognitoSRPHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81ADA5F5FDE82F22CBF15AE8 /* CognitoSRPHelper.swift */; };
 		6D749E962B24880877CB2846 /* NeuralFieldView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F6237F881810AA1BB3C4415 /* NeuralFieldView.swift */; };
 		6E756F82BEEA4A75426D1853 /* RCAPIClient+Translate.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4E10760BE1EBFA5939086AA /* RCAPIClient+Translate.swift */; };
+		AA11BB22CC33DD44EE55FF66 /* RCAPIClient+Asl.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB22CC33DD44EE55FF66AA11 /* RCAPIClient+Asl.swift */; };
 		6FFB0595438F19135900CA8E /* ContinuityLogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB82D854CC2534E051E022B8 /* ContinuityLogView.swift */; };
 		755F8DBDC69D6B82496648E6 /* CognitoAuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A518817267A64322DA4A72A /* CognitoAuthManager.swift */; };
 		7C22EA801C6233053CC8120A /* AgenciesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4CD77DA86F68AE37FE18105 /* AgenciesView.swift */; };
@@ -102,6 +103,7 @@
 		D8AB2BDE52E6C56177C9F254 /* TradeShowSite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeShowSite.swift; sourceTree = "<group>"; };
 		E4CD77DA86F68AE37FE18105 /* AgenciesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgenciesView.swift; sourceTree = "<group>"; };
 		E4E10760BE1EBFA5939086AA /* RCAPIClient+Translate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RCAPIClient+Translate.swift"; sourceTree = "<group>"; };
+		BB22CC33DD44EE55FF66AA11 /* RCAPIClient+Asl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RCAPIClient+Asl.swift"; sourceTree = "<group>"; };
 		E6593C4876F9DDEB383A5424 /* RCAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RCAPIClient.swift; sourceTree = "<group>"; };
 		E71FB31FFF22F492106BF1D7 /* RCAPIClient+FieldResponder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RCAPIClient+FieldResponder.swift"; sourceTree = "<group>"; };
 		E87EB121463FCBE16D183EF3 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
@@ -179,6 +181,7 @@
 				2C14DA68A6F92326FFAADD2E /* RCAPIClient+FieldCommand.swift */,
 				E71FB31FFF22F492106BF1D7 /* RCAPIClient+FieldResponder.swift */,
 				E4E10760BE1EBFA5939086AA /* RCAPIClient+Translate.swift */,
+				BB22CC33DD44EE55FF66AA11 /* RCAPIClient+Asl.swift */,
 				96D3566610236B84B3A54FBA /* RCConfig.swift */,
 				AF422B82F459FAF0E5644C46 /* RCRouter.swift */,
 				1C7EF1CC5076A69563443CFC /* RCTheme.swift */,
@@ -320,6 +323,7 @@
 				31897F4C0801E8F3B8B570B5 /* RCAPIClient+FieldCommand.swift in Sources */,
 				DD2B0DCB4A118D62E2A0EBB9 /* RCAPIClient+FieldResponder.swift in Sources */,
 				6E756F82BEEA4A75426D1853 /* RCAPIClient+Translate.swift in Sources */,
+				AA11BB22CC33DD44EE55FF66 /* RCAPIClient+Asl.swift in Sources */,
 				E4576C96109EB52ABF768449 /* RCAPIClient.swift in Sources */,
 				C422E7E461F419277457F844 /* RCConfig.swift in Sources */,
 				9C868919292502213505C09C /* RCRouter.swift in Sources */,

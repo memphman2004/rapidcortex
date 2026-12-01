@@ -51,8 +51,33 @@ const VIDEO_CLIPS_MANAGE: readonly Permission[] = [
 const VIDEO_RECORDING: readonly Permission[] = ["video.recording.configure"];
 const VIDEO_PTZ: readonly Permission[] = ["video.ptz.control"];
 
+const ASL_VIEW: readonly Permission[] = [
+  "asl.session.view",
+  "asl.usage.view",
+] as const;
+
+const ASL_OPERATE: readonly Permission[] = [
+  "asl.session.create",
+  "asl.session.view",
+  "asl.session.manage",
+  "asl.interpreter.request",
+  "asl.escalate",
+] as const;
+
+const ASL_SUPERVISOR: readonly Permission[] = [
+  ...ASL_OPERATE,
+  "asl.usage.view",
+  "asl.announcements.approve",
+] as const;
+
+const ASL_ADMIN: readonly Permission[] = [
+  ...ASL_SUPERVISOR,
+  "asl.policy.manage",
+] as const;
+
 export const CAMPUS_ROLE_PERMISSIONS: Record<CampusRole, string[]> = {
   CAMPUS_ADMIN: [
+    ...ASL_ADMIN,
     "campus.dashboard.view",
     "campus.incidents.view",
     "campus.incidents.create",
@@ -114,6 +139,7 @@ export const CAMPUS_ROLE_PERMISSIONS: Record<CampusRole, string[]> = {
     "physical.command.approve",
   ],
   CAMPUS_SUPERVISOR: [
+    ...ASL_SUPERVISOR,
     "campus.dashboard.view",
     "campus.incidents.view",
     "campus.incidents.create",
@@ -158,6 +184,7 @@ export const CAMPUS_ROLE_PERMISSIONS: Record<CampusRole, string[]> = {
     "physical.command.approve",
   ],
   CAMPUS_SECURITY: [
+    ...ASL_OPERATE,
     "campus.dashboard.view",
     "campus.incidents.view",
     "campus.incidents.create",
@@ -181,6 +208,7 @@ export const CAMPUS_ROLE_PERMISSIONS: Record<CampusRole, string[]> = {
     "physical.event.view",
   ],
   CAMPUS_DISPATCH: [
+    ...ASL_OPERATE,
     "campus.dashboard.view",
     "campus.incidents.view",
     "campus.incidents.create",
@@ -200,13 +228,14 @@ export const CAMPUS_ROLE_PERMISSIONS: Record<CampusRole, string[]> = {
     "vision.observations_verify",
   ],
   CAMPUS_COUNSELOR: [
+    ...ASL_OPERATE,
     "campus.dashboard.view",
     "campus.wellness.view",
     "campus.wellness.create",
     "campus.reports.view",
     "alerts.history.view",
   ],
-  CAMPUS_FACULTY: ["campus.dashboard.view", "campus.reports.view", "alerts.history.view"],
+  CAMPUS_FACULTY: ["campus.dashboard.view", "campus.reports.view", "alerts.history.view", "asl.session.view", "asl.escalate"],
 };
 
 export function canCampusRolePerform(role: CampusRole, permission: string): boolean {
@@ -230,6 +259,7 @@ export function isVenueRole(role: string): role is VenueRole {
 
 export const VENUE_ROLE_PERMISSIONS: Record<VenueRole, string[]> = {
   VENUE_ADMIN: [
+    ...ASL_ADMIN,
     "venue.dashboard.view",
     "venue.incidents.view",
     "venue.incidents.escalate",
@@ -263,6 +293,7 @@ export const VENUE_ROLE_PERMISSIONS: Record<VenueRole, string[]> = {
     "vision.admin",
   ],
   VENUE_SUPERVISOR: [
+    ...ASL_SUPERVISOR,
     "venue.dashboard.view",
     "venue.incidents.view",
     "venue.incidents.escalate",
@@ -288,6 +319,7 @@ export const VENUE_ROLE_PERMISSIONS: Record<VenueRole, string[]> = {
     "vision.observations_verify",
   ],
   VENUE_SECURITY: [
+    ...ASL_OPERATE,
     "venue.dashboard.view",
     "venue.incidents.view",
     "venue.incidents.escalate",
@@ -304,6 +336,7 @@ export const VENUE_ROLE_PERMISSIONS: Record<VenueRole, string[]> = {
     "vision.observations_view",
   ],
   VENUE_OPERATOR: [
+    ...ASL_OPERATE,
     "venue.dashboard.view",
     "venue.incidents.view",
     "venue.incidents.escalate",
@@ -359,6 +392,7 @@ const TRANSIT_OPS_VIEW: readonly string[] = [
 
 export const TRANSIT_ROLE_PERMISSIONS: Record<TransitRole, string[]> = {
   TRANSIT_ADMIN: [
+    ...ASL_ADMIN,
     ...TRANSIT_OPS_VIEW,
     "transit.fleet.manage",
     "transit.incidents.create",
@@ -391,6 +425,7 @@ export const TRANSIT_ROLE_PERMISSIONS: Record<TransitRole, string[]> = {
     "physical.command.approve",
   ],
   TRANSIT_SUPERVISOR: [
+    ...ASL_SUPERVISOR,
     ...TRANSIT_OPS_VIEW,
     "transit.incidents.create",
     "transit.incidents.update",
@@ -410,6 +445,7 @@ export const TRANSIT_ROLE_PERMISSIONS: Record<TransitRole, string[]> = {
     "physical.command.approve",
   ],
   TRANSIT_SECURITY: [
+    ...ASL_OPERATE,
     ...TRANSIT_OPS_VIEW,
     "transit.incidents.create",
     "transit.incidents.update",
@@ -417,6 +453,7 @@ export const TRANSIT_ROLE_PERMISSIONS: Record<TransitRole, string[]> = {
     "physical.event.view",
   ],
   TRANSIT_OPERATOR: [
+    ...ASL_OPERATE,
     "transit.dashboard.view",
     "transit.fleet.view",
     "transit.incidents.view",
@@ -589,6 +626,7 @@ const CALL_ASSIST_OPERATOR: readonly Permission[] = [
   "call_assist.session.takeover",
   "call_assist.transfer.force",
   "call_assist.cad.push",
+  ...ASL_OPERATE,
 ] as const;
 
 const CALL_ASSIST_SUPERVISOR: readonly Permission[] = [
@@ -598,6 +636,7 @@ const CALL_ASSIST_SUPERVISOR: readonly Permission[] = [
   "call_assist.qa.view",
   "call_assist.qa.review",
   "call_assist.analytics.view",
+  ...ASL_SUPERVISOR,
 ] as const;
 
 const CALL_ASSIST_ADMIN: readonly Permission[] = [
@@ -614,6 +653,7 @@ const CALL_ASSIST_ADMIN: readonly Permission[] = [
   "users.update",
   "users.deactivate",
   "users.manage_roles",
+  ...ASL_ADMIN,
 ] as const;
 
 const CALL_ASSIST_ANALYST: readonly Permission[] = [
@@ -654,6 +694,7 @@ export const RESPONDER_UNIT_BASE_PERMISSIONS: readonly Permission[] = [
   "responder.status.update",
   "responder.unit.availability.update",
   "responder.messages.send",
+  ...ASL_OPERATE,
 ] as const;
 
 const RESPONDER_DISPATCH_MANAGE: readonly Permission[] = [
@@ -783,6 +824,8 @@ const CORE_ROLE_ACCESS_MATRIX_V2 = {
     ...VIDEO_RECORDING,
     ...FIELD_COMMAND_ACT,
     ...RESPONDER_SUPERVISOR_MANAGE,
+    ...ASL_VIEW,
+    "asl.policy.manage",
   ],
   rcitadmin: [
     "system.tenant_mgmt",
@@ -817,6 +860,8 @@ const CORE_ROLE_ACCESS_MATRIX_V2 = {
     ...CALL_ASSIST_ADMIN,
     "call_assist.bots.manage",
     ...FIELD_COMMAND_VIEW,
+    ...ASL_VIEW,
+    "asl.policy.manage",
   ],
   agencyadmin: [
     "users.view",
@@ -886,6 +931,7 @@ const CORE_ROLE_ACCESS_MATRIX_V2 = {
     ...FIELD_COMMAND_ACT,
     ...RESPONDER_SUPERVISOR_MANAGE,
     ...FEATURES_ADMIN,
+    ...ASL_ADMIN,
   ],
   agencyit: [
     "users.view",
@@ -913,6 +959,8 @@ const CORE_ROLE_ACCESS_MATRIX_V2 = {
     ...VIDEO_RECORDING,
     ...FIELD_COMMAND_VIEW,
     ...FEATURES_IT,
+    ...ASL_VIEW,
+    "asl.policy.manage",
   ],
   supervisor: [
     "users.view",
@@ -981,6 +1029,7 @@ const CORE_ROLE_ACCESS_MATRIX_V2 = {
     ...FIELD_COMMAND_ACT,
     ...RESPONDER_SUPERVISOR_MANAGE,
     ...FEATURES_SUPERVISOR,
+    ...ASL_SUPERVISOR,
   ],
   dispatcher: [
     "incidents.view",
@@ -1018,6 +1067,7 @@ const CORE_ROLE_ACCESS_MATRIX_V2 = {
     ...FIELD_COMMAND_VIEW,
     ...RESPONDER_DISPATCH_MANAGE,
     ...FEATURES_DISPATCHER,
+    ...ASL_OPERATE,
   ],
   analyst: [
     "incidents.view",
@@ -1043,6 +1093,7 @@ const CORE_ROLE_ACCESS_MATRIX_V2 = {
     ...VISION_VIEW,
     ...FIELD_COMMAND_VIEW,
     ...FEATURES_AUDIT,
+    ...ASL_VIEW,
   ],
   auditor: [
     "users.view",
@@ -1066,6 +1117,7 @@ const CORE_ROLE_ACCESS_MATRIX_V2 = {
     ...VISION_VIEW,
     ...FIELD_COMMAND_VIEW,
     ...FEATURES_AUDIT,
+    ...ASL_VIEW,
   ],
 } as const satisfies Record<
   "rcadmin" | "rcitadmin" | "agencyadmin" | "agencyit" | "supervisor" | "dispatcher" | "analyst" | "auditor",
@@ -1132,6 +1184,13 @@ const inheritedRoleAccessMatrix = inheritVerticalMatrix(
 export const ROLE_ACCESS_MATRIX_V2: Record<MatrixRole, readonly Permission[]> = {
   ...inheritedRoleAccessMatrix,
   venue_guest: [...VENUE_ROLE_PERMISSIONS.VENUE_GUEST_SERVICES] as readonly Permission[],
+  hospital_admin: [...inheritedRoleAccessMatrix.hospital_admin, ...ASL_ADMIN] as readonly Permission[],
+  hospital_supervisor: [
+    ...inheritedRoleAccessMatrix.hospital_supervisor,
+    ...ASL_SUPERVISOR,
+  ] as readonly Permission[],
+  hospital_staff: [...inheritedRoleAccessMatrix.hospital_staff, ...ASL_OPERATE] as readonly Permission[],
+  hospital_coord: [...inheritedRoleAccessMatrix.hospital_coord, ...ASL_OPERATE] as readonly Permission[],
   call_assist_admin: CALL_ASSIST_ADMIN,
   call_assist_supervisor: CALL_ASSIST_SUPERVISOR,
   call_assist_operator: CALL_ASSIST_OPERATOR,

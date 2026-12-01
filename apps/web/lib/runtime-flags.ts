@@ -19,6 +19,7 @@ const NEXT_PUBLIC_FLAG_VALUES: Record<string, string | undefined> = {
   NEXT_PUBLIC_ENABLE_RC_TRANSLATE_VENUE: process.env.NEXT_PUBLIC_ENABLE_RC_TRANSLATE_VENUE,
   NEXT_PUBLIC_ENABLE_RC_TRANSLATE_CAMPUS: process.env.NEXT_PUBLIC_ENABLE_RC_TRANSLATE_CAMPUS,
   NEXT_PUBLIC_ENABLE_RC_TRANSLATE_HOSPITAL: process.env.NEXT_PUBLIC_ENABLE_RC_TRANSLATE_HOSPITAL,
+  NEXT_PUBLIC_ENABLE_ASL_TRANSLATION: process.env.NEXT_PUBLIC_ENABLE_ASL_TRANSLATION,
   NEXT_PUBLIC_ENABLE_RAPID_VISION: process.env.NEXT_PUBLIC_ENABLE_RAPID_VISION,
   NEXT_PUBLIC_ENABLE_LIVE_ASSIST: process.env.NEXT_PUBLIC_ENABLE_LIVE_ASSIST,
   NEXT_PUBLIC_ENABLE_RAPID_VISION_NEST: process.env.NEXT_PUBLIC_ENABLE_RAPID_VISION_NEST,
@@ -936,4 +937,13 @@ export function isLiveAssistEnabled(): boolean {
  */
 export function isAgencyAddonsUiEnabled(): boolean {
   return envFlag("NEXT_PUBLIC_ENABLE_AGENCY_ADDONS");
+}
+
+/**
+ * NexCort iQ Translate — Enterprise ASL (Sign-Speak + Sorenson VRI gateway).
+ * Operational UI surface defaults ON when env var is unset; backend tenant
+ * policy & automated ASL approvals stay fail-closed in DynamoDB/Lambda.
+ */
+export function isAslTranslationUiEnabled(): boolean {
+  return envFlag("NEXT_PUBLIC_ENABLE_ASL_TRANSLATION");
 }

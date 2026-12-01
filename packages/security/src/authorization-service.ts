@@ -224,7 +224,8 @@ export class AuthorizationService {
         permissionKey.startsWith("clery.") ||
         permissionKey.startsWith("physical.") ||
         permissionKey.startsWith("vision.") ||
-        permissionKey.startsWith("video."))
+        permissionKey.startsWith("video.") ||
+        permissionKey.startsWith("asl."))
     ) {
       return canCampusRolePerform(campusRole, permissionKey);
     }
@@ -236,7 +237,8 @@ export class AuthorizationService {
         permissionKey.startsWith("alerts.") ||
         permissionKey.startsWith("physical.") ||
         permissionKey.startsWith("vision.") ||
-        permissionKey.startsWith("video."))
+        permissionKey.startsWith("video.") ||
+        permissionKey.startsWith("asl."))
     ) {
       return canVenueRolePerform(venueRole, permissionKey);
     }
@@ -248,7 +250,8 @@ export class AuthorizationService {
         permissionKey.startsWith("alerts.") ||
         permissionKey.startsWith("physical.") ||
         permissionKey.startsWith("vision.") ||
-        permissionKey.startsWith("video."))
+        permissionKey.startsWith("video.") ||
+        permissionKey.startsWith("asl."))
     ) {
       return canTransitRolePerform(transitRole, permissionKey);
     }

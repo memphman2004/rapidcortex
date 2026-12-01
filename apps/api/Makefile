@@ -12,7 +12,7 @@
 # Parallel rsync of a live apps/api/node_modules tree races (ENOENT / make Error 23).
 
 # Bundled stack path markers (must stay in sync with infra/lambda-deploy-strategies.yaml).
-RC_BUNDLE_PATH_RE ?= AppSamStackV2|AppSam2Stack|AppSamHospital2Stack|AppSamTransitStack|AppSamRcsStack|AppSamRealtimeStack|AppSamNg911Stack|AppSamCallAssistStack|AppSamFeaturesStack|AppSamCadStack|AppSamCadBridgeStack|AppSamCadMeshStack|AppSamQrStack|AppSamTranslateStack|AppSamSopIntelStack|AppSamGrantsStack|AppSamGisStack|AppSamLocationStack|AppSamLoadoutStack|AppSamMilestoneStack|AppSamPhysicalSecurityStack|AppSamCommsIntelStack|AppSamNexiqIntelStack|AppSamC2cStack|AppSamRmsStack|AppSamMcpWatchStack|AppSamDeceptionStack|AppSamBillingStack
+RC_BUNDLE_PATH_RE ?= AppSamStackV2|AppSam2Stack|AppSamHospital2Stack|AppSamTransitStack|AppSamRcsStack|AppSamRealtimeStack|AppSamNg911Stack|AppSamCallAssistStack|AppSamFeaturesStack|AppSamCadStack|AppSamCadBridgeStack|AppSamCadMeshStack|AppSamQrStack|AppSamTranslateStack|AppSamAslStack|AppSamSopIntelStack|AppSamGrantsStack|AppSamGisStack|AppSamLocationStack|AppSamLoadoutStack|AppSamMilestoneStack|AppSamPhysicalSecurityStack|AppSamCommsIntelStack|AppSamNexiqIntelStack|AppSamC2cStack|AppSamRmsStack|AppSamMcpWatchStack|AppSamDeceptionStack|AppSamBillingStack
 
 # Returns lean=1 when we should skip node_modules copy.
 define RC_SHOULD_LEAN

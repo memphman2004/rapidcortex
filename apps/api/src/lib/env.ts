@@ -1105,4 +1105,45 @@ export const env = {
   liveAssistSessionsTable:  process.env.LIVE_ASSIST_SESSIONS_TABLE?.trim() ?? "",
   liveAssistCoachingTable:  process.env.LIVE_ASSIST_COACHING_TABLE?.trim() ?? "",
   liveAssistEventsTable:    process.env.LIVE_ASSIST_EVENTS_TABLE?.trim() ?? "",
+
+  // ── NexCort iQ Translate — ASL Gateway ──────────────────────────────────────
+  enableAslTranslation: featureEnabled("ENABLE_ASL_TRANSLATION"),
+  /** Fail-closed global kill switch for automated ASL unless explicitly enabled. */
+  enableAslAutomated: featureEnabled("ENABLE_ASL_AUTOMATED", false),
+  /** Fail-closed global emergency automated ASL override (always false unless explicitly enabled). */
+  enableAslEmergencyAutomated: featureEnabled("ENABLE_ASL_EMERGENCY_AUTOMATED", false),
+  /** Mock mode for local/CI tests ONLY; never enabled as production interpretation provider. */
+  get aslMock(): boolean {
+    return process.env.ASL_MOCK === "true" || process.env.ASL_MOCK === "1";
+  },
+  get aslTable(): string {
+    return process.env.ASL_TABLE?.trim() ?? "";
+  },
+  get aslMediaBucket(): string {
+    return process.env.ASL_MEDIA_BUCKET?.trim() ?? "";
+  },
+  get aslPublicTokenSecretArn(): string {
+    return process.env.ASL_PUBLIC_TOKEN_SECRET_ARN?.trim() ?? "";
+  },
+  get signSpeakV1SecretArn(): string {
+    return process.env.SIGN_SPEAK_V1_SECRET_ARN?.trim() ?? "";
+  },
+  get signSpeakLegacySecretArn(): string {
+    return process.env.SIGN_SPEAK_LEGACY_SECRET_ARN?.trim() ?? "";
+  },
+  get signSpeakBaseUrl(): string {
+    return process.env.SIGN_SPEAK_BASE_URL?.trim() || "https://api.sign-speak.com";
+  },
+  get sorensonSecretArn(): string {
+    return process.env.SORENSON_VRI_SECRET_ARN?.trim() ?? "";
+  },
+  get sorensonWebhookSecretArn(): string {
+    return process.env.SORENSON_WEBHOOK_SECRET_ARN?.trim() ?? "";
+  },
+  get sorensonModeDefault(): string {
+    return process.env.SORENSON_INTEGRATION_MODE?.trim() || "NOT_CONFIGURED";
+  },
+  get aslVendorTimeoutMs(): number {
+    return Math.max(1000, Number.parseInt(process.env.ASL_VENDOR_TIMEOUT_MS ?? "12000", 10) || 12000);
+  },
 };

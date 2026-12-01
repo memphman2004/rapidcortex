@@ -668,6 +668,29 @@ export const AUDIT_EVENT_TYPES = {
   CAD_RECONCILIATION_REJECTED: "responder.cad_reconciliation.rejected",
   CAD_RECONCILIATION_TIMEOUT: "responder.cad_reconciliation.timeout",
   CAD_RECONCILIATION_REQUIRED: "responder.cad_reconciliation.required",
+
+  // NexCort iQ Translate — ASL
+  ASL_SESSION_CREATED: "asl.session.created",
+  ASL_SESSION_TRANSITIONED: "asl.session.transitioned",
+  ASL_SESSION_COMPLETED: "asl.session.completed",
+  ASL_SESSION_CANCELLED: "asl.session.cancelled",
+  ASL_POLICY_DENIED: "asl.policy.denied",
+  ASL_CONSENT_RECORDED: "asl.consent.recorded",
+  ASL_RECOGNITION_EXECUTED: "asl.recognition.executed",
+  ASL_AVATAR_GENERATED: "asl.avatar.generated",
+  ASL_SPEECH_PIPELINE_EXECUTED: "asl.speech_pipeline.executed",
+  ASL_TEXT_FALLBACK_SENT: "asl.text_fallback.sent",
+  ASL_INTERPRETER_REQUESTED: "asl.interpreter.requested",
+  ASL_INTERPRETER_CONNECTED: "asl.interpreter.connected",
+  ASL_INTERPRETER_CANCELLED: "asl.interpreter.cancelled",
+  ASL_INTERPRETER_ENDED: "asl.interpreter.ended",
+  ASL_ESCALATION_TRIGGERED: "asl.escalation.triggered",
+  ASL_POLICY_UPDATED: "asl.policy.updated",
+  ASL_PROVIDER_CONFIG_UPDATED: "asl.provider_config.updated",
+  ASL_WEBHOOK_PROCESSED: "asl.webhook.processed",
+  ASL_ANNOUNCEMENT_CREATED: "asl.announcement.created",
+  ASL_ANNOUNCEMENT_APPROVED: "asl.announcement.approved",
+  ASL_CIRCUIT_OPENED: "asl.circuit.opened",
 } as const;
 
 export type AuditEventTypeName = (typeof AUDIT_EVENT_TYPES)[keyof typeof AUDIT_EVENT_TYPES];

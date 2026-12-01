@@ -9,6 +9,7 @@ export default function TransitTranslatePage() {
   return (
     <TranslateHomeClient
       vertical="venue"
+      aslSurface="transit"
       heading="Translate"
       venueCode={code}
       sessionHref={(id) => `/transit/${code}/translate/${id}`}

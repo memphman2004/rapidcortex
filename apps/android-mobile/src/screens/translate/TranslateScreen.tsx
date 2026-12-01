@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
 import { ScreenErrorBoundary } from '@/components/common/ScreenErrorBoundary';
+import { AslFieldCard } from '@/components/asl/AslFieldCard';
 import { useAuth } from '@/hooks/useAuth';
 import { useTranslateLiveSession } from '@/hooks/useTranslateLiveSession';
 import { useFieldProduct } from '@/navigation/field-product';
@@ -300,6 +301,15 @@ function TranslateScreenContent({
 
         {tx.starting ? (
           <ActivityIndicator color={palette.amber} style={{ marginTop: spacing['4'] }} />
+        ) : null}
+
+        {agencyId ? (
+          <AslFieldCard
+            agencyId={agencyId}
+            surface={
+              vertical === 'campus' ? 'campus' : vertical === 'venue' ? 'venue' : 'field'
+            }
+          />
         ) : null}
       </ScrollView>
     </SafeAreaView>

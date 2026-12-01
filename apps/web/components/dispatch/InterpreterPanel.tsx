@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Globe, Phone, Video, Languages } from "lucide-react";
+import { Globe, Hand, Phone, Video, Languages } from "lucide-react";
 import type { InterpreterRequest } from "rapid-cortex-shared";
 import { featureSuiteFetch } from "@/lib/feature-suite-client";
-import { isFeaturesSuiteUiEnabled } from "@/lib/runtime-flags";
+import { isAslTranslationUiEnabled, isFeaturesSuiteUiEnabled } from "@/lib/runtime-flags";
+import { AslSessionWorkspace } from "@/components/asl/AslSessionWorkspace";
 
 const LANGS: { code: string; label: string }[] = [
   { code: "es", label: "Spanish" },
@@ -41,11 +42,13 @@ export function InterpreterPanel({
   className,
 }: Props) {
   const enabled = isFeaturesSuiteUiEnabled();
+  const aslUiEnabled = isAslTranslationUiEnabled();
   const qc = useQueryClient();
   const [language, setLanguage] = useState(detectedLanguage);
   const [active, setActive] = useState<InterpreterRequest | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [quality, setQuality] = useState<"good" | "fair" | "poor">("good");
+  const [showAslGateway, setShowAslGateway] = useState(detectedLanguage === "asl");
 
   useEffect(() => {
     setLanguage(detectedLanguage);
@@ -212,6 +215,32 @@ export function InterpreterPanel({
             <Video className="h-3.5 w-3.5" />
             ASL video interpreter
           </button>
+          {aslUiEnabled && (
+            <button
+              type="button"
+              onClick={() => setShowAslGateway((v) => !v)}
+              aria-expanded={showAslGateway}
+              className="inline-flex items-center gap-1.5 rounded border border-sky-500/60 bg-sky-950/50 px-2.5 py-1 text-xs font-semibold text-sky-200 hover:bg-sky-900/50"
+            >
+              <Hand className="h-3.5 w-3.5" aria-hidden="true" />
+              {showAslGateway ? "Hide ASL Gateway" : "NexCort iQ ASL Gateway"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {aslUiEnabled && showAslGateway && (
+        <div className="border-t border-slate-700/60 p-3">
+          <p className="mb-2 text-[11px] text-amber-200">
+            Emergency workflow note: CAD incident facts are NEVER auto-populated from unverified AI ASL translations.
+          </p>
+          <AslSessionWorkspace
+            surface="psap_cad"
+            incidentId={incidentId}
+            defaultClassification="emergency"
+            compact
+            heading="PSAP / CAD ASL Accessibility Session"
+          />
         </div>
       )}
 

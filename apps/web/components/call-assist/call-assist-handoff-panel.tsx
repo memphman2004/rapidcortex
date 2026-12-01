@@ -1,5 +1,10 @@
 "use client";
 
+import { useState } from "react";
+import { Hand } from "lucide-react";
+import { isAslTranslationUiEnabled } from "@/lib/runtime-flags";
+import { AslSessionWorkspace } from "@/components/asl/AslSessionWorkspace";
+
 type Handoff = {
   action?: string;
   continueAiConversation?: boolean;
@@ -21,14 +26,43 @@ export function CallAssistHandoffPanel({
   handoff,
   escalationLabel,
   officerSafetyLabel,
+  callAssistSessionId,
 }: {
   handoff: Handoff | null | undefined;
   escalationLabel?: string;
   officerSafetyLabel?: string;
+  callAssistSessionId?: string;
 }) {
+  const [showAsl, setShowAsl] = useState(false);
+  const aslUiEnabled = isAslTranslationUiEnabled();
   if (!handoff) {
     return (
-      <p className="text-sm text-slate-400">No transfer package yet. Intake is still in progress.</p>
+      <div className="space-y-3">
+        <p className="text-sm text-slate-400">No transfer package yet. Intake is still in progress.</p>
+        {aslUiEnabled && (
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowAsl((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded border border-sky-600/60 bg-sky-950/40 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-900/50"
+            >
+              <Hand className="h-3.5 w-3.5" aria-hidden="true" />
+              {showAsl ? "Hide Ivorie ASL Accessibility" : "Open Ivorie ASL Accessibility"}
+            </button>
+            {showAsl && (
+              <div className="mt-3">
+                <AslSessionWorkspace
+                  surface="ivorie"
+                  callAssistSessionId={callAssistSessionId}
+                  defaultClassification="non_emergency"
+                  compact
+                  heading="Ivorie Video ASL Accessibility (User confirmation required before consequential requests)"
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     );
   }
   const emergency = handoff.action === "TRANSFER_911";
@@ -87,6 +121,29 @@ export function CallAssistHandoffPanel({
         <span>Lang: {handoff.language ?? "und"}</span>
         <span>AI continues: {handoff.continueAiConversation ? "yes" : "no"}</span>
       </div>
+      {aslUiEnabled && (
+        <div className="border-t border-slate-800 pt-3">
+          <button
+            type="button"
+            onClick={() => setShowAsl((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded border border-sky-600/60 bg-sky-950/40 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-900/50"
+          >
+            <Hand className="h-3.5 w-3.5" aria-hidden="true" />
+            {showAsl ? "Hide Ivorie ASL Accessibility" : "Open Ivorie ASL Accessibility"}
+          </button>
+          {showAsl && (
+            <div className="mt-3">
+              <AslSessionWorkspace
+                surface="ivorie"
+                callAssistSessionId={callAssistSessionId}
+                defaultClassification={emergency ? "emergency" : "non_emergency"}
+                compact
+                heading="Ivorie ASL Accessibility (Confirmation required for service requests)"
+              />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

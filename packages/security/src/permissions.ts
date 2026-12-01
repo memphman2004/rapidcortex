@@ -301,6 +301,14 @@ export const ALL_PERMISSIONS = [
   "features.checkin.manage",
   "features.social.view",
   "features.social.manage",
+  "asl.session.create",
+  "asl.session.view",
+  "asl.session.manage",
+  "asl.interpreter.request",
+  "asl.escalate",
+  "asl.policy.manage",
+  "asl.usage.view",
+  "asl.announcements.approve",
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
@@ -328,11 +336,23 @@ const HOSPITAL_ADMIN_PERMISSIONS: Permission[] = [
   "hospital_portal.capacity_update",
   "hospital_portal.analytics_view",
   "hospital_portal.users_manage",
+  "asl.session.create",
+  "asl.session.view",
+  "asl.session.manage",
+  "asl.interpreter.request",
+  "asl.escalate",
+  "asl.policy.manage",
+  "asl.usage.view",
 ];
 
 const HOSPITAL_STAFF_PERMISSIONS: Permission[] = [
   "hospital_portal.view",
   "hospital_portal.capacity_update",
+  "asl.session.create",
+  "asl.session.view",
+  "asl.session.manage",
+  "asl.interpreter.request",
+  "asl.escalate",
 ];
 
 function buildMatrixRolePermissions(role: MatrixRole): Record<Permission, boolean> {
@@ -428,6 +448,9 @@ export const RCITADMIN_CROSS_TENANT_PERMISSIONS: readonly Permission[] = [
   "transcripts.redact",
   "locations.qrcodes.view",
   "locations.qrcodes.manage",
+  "asl.session.view",
+  "asl.policy.manage",
+  "asl.usage.view",
 ] as const;
 
 export function isRcitadminCrossTenantPermission(permission: Permission): boolean {

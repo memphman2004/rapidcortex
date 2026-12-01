@@ -338,6 +338,7 @@ export const RC_SUPERADMIN_NAV: RoleNav = {
           icon: "Flag",
           badge: { type: "label", text: "IMMUTABLE", color: "slate" },
         },
+        { id: "asl-governance", label: "ASL & Human VRI", href: "/rc-admin/asl", icon: "Languages", feature: "aslTranslation" },
         { id: "dev-portal",label: "Developer Portal",  href: "/rc-admin/api-clients",   icon: "Code2" },
       ],
     },
@@ -682,6 +683,7 @@ export const RC_ADMIN_NAV: RoleNav = {
       items: [
         { id: "notices",   label: "Platform Notices",  href: "/rc-admin/support",       icon: "Megaphone" },
         { id: "support-tickets", label: "Support Tickets", href: "/rc-admin/support-tickets", icon: "LifeBuoy", feature: "supportForm" },
+        { id: "asl-governance", label: "ASL & Human VRI", href: "/rc-admin/asl", icon: "Languages", feature: "aslTranslation" },
         { id: "dev-portal",label: "Developer Portal",  href: "/rc-admin/api-clients",   icon: "Code2" },
         { id: "reports",   label: "Reports",           href: "/rc-admin/usage",         icon: "BarChart3" },
         // Feature flags: superadmin only (see RC_SUPERADMIN_NAV)
@@ -769,6 +771,7 @@ export const RC_IT_ADMIN_NAV: RoleNav = {
       items: [
         { id: "health",    label: "System Health",     href: "/rc-admin/infrastructure",icon: "Activity", exact: true },
         { id: "model-studio", label: "Model Training Studio", href: "/rc-admin/vision/model-studio", icon: "Eye" },
+        { id: "asl-governance", label: "ASL & Human VRI", href: "/rc-admin/asl", icon: "Languages", feature: "aslTranslation" },
         { id: "integrations",label:"Integrations",     href: "/rc-admin/integrations",  icon: "Plug" },
         {
           id: "onboarding-packets",
@@ -1097,6 +1100,7 @@ export function getAgencyAdminNav(jurisdiction: string): RoleNav {
             feature: "nexiqVault" },
           { id: "command-intelligence", label: "Command Intelligence", href: `${j}/supervisor/command-intelligence`, icon: "BarChart3",
             feature: "commandIntelligence" },
+          { id: "asl-governance", label: "ASL & Human VRI", href: `${j}/admin/asl`, icon: "Languages", feature: "aslTranslation" },
           rcTranslateNavItem(`${j}/translate`, "rcTranslate"),
         ],
       },
@@ -1185,6 +1189,7 @@ export function getAgencyItNav(jurisdiction: string): RoleNav {
             feature: "ng911Assist" },
           { id: "call-assist-admin", label: "NexCort Connect", href: `${j}/call-assist/admin`, icon: "PhoneIncoming",
             feature: "callAssist" },
+          { id: "asl-governance", label: "ASL & Human VRI", href: `${j}/admin/asl`, icon: "Languages", feature: "aslTranslation" },
           rcTranslateNavItem(`${j}/translate`, "rcTranslate"),
         ],
       },

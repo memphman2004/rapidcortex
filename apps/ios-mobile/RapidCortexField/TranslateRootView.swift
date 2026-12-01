@@ -16,6 +16,11 @@ struct TranslateRootView: View {
         TranslateLanguageDTO(code: "ht", label: "Haitian Creole"),
     ]
     @State private var subjectLanguage = "es"
+    @State private var translateMode: Int = 0
+    @State private var aslSession: AslSessionDTO?
+    @State private var aslMessageText: String = ""
+    @State private var aslBusy: Bool = false
+    @State private var aslError: String?
 
     private var vertical: String {
         let role = auth.claims?.canonicalRole ?? ""
@@ -43,6 +48,15 @@ struct TranslateRootView: View {
                 RCTheme.bg.ignoresSafeArea()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        Picker("Translation Mode", selection: $translateMode) {
+                            Text("Speech").tag(0)
+                            Text("ASL & Human VRI").tag(1)
+                        }
+                        .pickerStyle(.segmented)
+
+                        if translateMode == 1 {
+                            aslFieldPanel
+                        } else {
                         Text("Speak to translate. Speech is sent live; the translation plays back as voice.")
                             .font(.system(size: 13))
                             .foregroundColor(RCTheme.textSecondary)
@@ -100,6 +114,7 @@ struct TranslateRootView: View {
                                 )
                                 .cornerRadius(10)
                             }
+                        }
                         }
                     }
                     .padding(16)
@@ -245,6 +260,123 @@ struct TranslateRootView: View {
                 .stroke(RCTheme.border, lineWidth: 1)
         )
         .cornerRadius(12)
+    }
+
+    private var aslFieldPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("NexCort iQ Translate — ASL & Human VRI")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(RCTheme.textPrimary)
+
+            Text("Assistive only: automated ASL recognition is NEVER represented as verified legal statements, testimony, or evidence.")
+                .font(.system(size: 12))
+                .foregroundColor(RCTheme.amber)
+
+            if let aslError {
+                Text(aslError)
+                    .font(.system(size: 12))
+                    .foregroundColor(RCTheme.danger)
+            }
+
+            if let s = aslSession {
+                RCCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("State: \(s.state) · Interpreter: \(s.interpreterState)")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(RCTheme.textSecondary)
+
+                        RCField(
+                            label: "Accessible English message",
+                            placeholder: "Type message to display or convert to ASL",
+                            text: $aslMessageText
+                        )
+
+                        RCPrimaryButton(
+                            title: "Send Text / ASL Avatar",
+                            enabled: !aslBusy && !aslMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                            loading: aslBusy
+                        ) {
+                            let msg = aslMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            Task {
+                                aslBusy = true
+                                aslError = nil
+                                defer { aslBusy = false }
+                                do {
+                                    aslSession = try await api.generateAslAvatar(sessionId: s.sessionId, text: msg)
+                                    aslMessageText = ""
+                                } catch {
+                                    aslError = error.localizedDescription
+                                }
+                            }
+                        }
+
+                        RCSecondaryButton(title: "Request Human ASL Interpreter (Sorenson)") {
+                            Task {
+                                aslBusy = true
+                                aslError = nil
+                                defer { aslBusy = false }
+                                do {
+                                    aslSession = try await api.escalateAslToHuman(sessionId: s.sessionId)
+                                } catch {
+                                    aslError = error.localizedDescription
+                                }
+                            }
+                        }
+
+                        if let urlString = s.interpreterManualHandoffUrl, let url = URL(string: urlString) {
+                            Link("Open Approved Sorenson VRI Link", destination: url)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(RCTheme.amber)
+                        }
+
+                        ForEach(s.segments ?? []) { seg in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(seg.speakerRole.uppercased())\(seg.aiGenerated ? " · AI-GENERATED" : "")")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(RCTheme.amber)
+                                Text(seg.translatedContent)
+                                    .font(.system(size: 13))
+                                    .foregroundColor(RCTheme.textPrimary)
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RCTheme.surface2)
+                            .cornerRadius(8)
+                        }
+
+                        RCSecondaryButton(title: "End ASL Session") {
+                            Task {
+                                aslBusy = true
+                                defer { aslBusy = false }
+                                try? await api.terminateAslSession(sessionId: s.sessionId)
+                                aslSession = nil
+                            }
+                        }
+                    }
+                }
+            } else {
+                RCPrimaryButton(
+                    title: aslBusy ? "Starting ASL Session…" : "Start Field ASL Session",
+                    enabled: !aslBusy,
+                    loading: aslBusy
+                ) {
+                    Task {
+                        aslBusy = true
+                        aslError = nil
+                        defer { aslBusy = false }
+                        do {
+                            let surface = vertical == "campus" ? "campus" : (vertical == "venue" ? "venue" : "field")
+                            aslSession = try await api.createAslSession(
+                                agencyId: auth.operationalAgencyId,
+                                surface: surface
+                            )
+                        } catch {
+                            aslError = error.localizedDescription
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -182,6 +182,11 @@
       "types": "./dist/vehicle-connect/platform/index.d.ts",
       "import": "./dist/vehicle-connect/platform/index.js",
       "require": "./dist/vehicle-connect/platform/index.js"
+    },
+    "./asl": {
+      "types": "./dist/asl/index.d.ts",
+      "import": "./dist/asl/index.js",
+      "require": "./dist/asl/index.js"
     }
   },
   "scripts": {

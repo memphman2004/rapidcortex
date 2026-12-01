@@ -92,7 +92,7 @@ final class RCAPIClient: ObservableObject {
         try await executeVoid(req)
     }
 
-    private func delete(path: String) async throws {
+    func delete(path: String) async throws {
         let req = try await buildRequest(method: "DELETE", path: path)
         try await executeVoid(req)
     }

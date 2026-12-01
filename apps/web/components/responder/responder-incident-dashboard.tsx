@@ -7,7 +7,8 @@ import { IncidentContextMap } from "@/components/dispatch/incident-context-map";
 import { TranscriptPanel } from "@/components/dispatch/transcript-panel";
 import { useSession } from "@/components/auth/session-context";
 import { isApiConfigured } from "@/lib/api";
-import { isIqResponderEnabled } from "@/lib/runtime-flags";
+import { isAslTranslationUiEnabled, isIqResponderEnabled } from "@/lib/runtime-flags";
+import { AslSessionWorkspace } from "@/components/asl/AslSessionWorkspace";
 
 type UnitAssignment = { unitId?: string; callSign?: string; userId?: string; assignedUserId?: string };
 
@@ -249,6 +250,25 @@ export function ResponderIncidentDashboard({ incidentId }: { incidentId: string 
             )}
           </ul>
         </section>
+
+        {isAslTranslationUiEnabled() && (
+          <section className="rounded-lg border border-slate-800 p-3 lg:col-span-2">
+            <h2 className="mb-2 text-xs uppercase text-slate-400">
+              Field Face-to-Face ASL &amp; Human Interpretation
+            </h2>
+            <p className="mb-3 text-xs text-amber-200">
+              Notice: Machine ASL translations are assistive only and are NEVER represented as verified statements,
+              legal testimony, or evidence.
+            </p>
+            <AslSessionWorkspace
+              surface="field"
+              incidentId={incidentId}
+              defaultClassification="emergency"
+              compact
+              heading="Field Responder ASL Session"
+            />
+          </section>
+        )}
       </div>
     </main>
   );
