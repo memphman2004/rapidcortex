@@ -207,3 +207,30 @@ export function cadExportDashboardWorkflowEntitled(input: EntitlementResolutionI
 export function cadExportApiEntitled(input: EntitlementResolutionInput): boolean {
   return resolveFeatureEntitlements(input).has("cad_export_api");
 }
+
+/**
+ * Canonical plans that grant NexCort iQ core (dispatcher / supervisor / agency console) access.
+ * Any plan not listed here is denied, including `rc_lite` (API-only) and unknown values.
+ */
+export const CORE_ENTITLED_PLAN_IDS: ReadonlySet<MonetizationPlanId> = new Set<MonetizationPlanId>([
+  "essential",
+  "command",
+  "enterprise_statewide",
+]);
+
+/** Cognito `custom:subStatus` values that count as an active subscription for core access. */
+export const CORE_ENTITLED_SUB_STATUSES: ReadonlySet<string> = new Set(["active", "trial"]);
+
+/**
+ * True when the user's plan is a core-entitled canonical plan AND the subscription status is active/trial.
+ * Fails closed when either value is missing or unrecognised.
+ */
+export function isCoreEntitledPlan(
+  planId: string | null | undefined,
+  subStatus: string | null | undefined,
+): boolean {
+  const canonical = canonicalMonetizationPlanId(planId);
+  if (!canonical || !CORE_ENTITLED_PLAN_IDS.has(canonical)) return false;
+  const status = subStatus?.trim().toLowerCase() ?? "";
+  return CORE_ENTITLED_SUB_STATUSES.has(status);
+}

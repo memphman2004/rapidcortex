@@ -41,6 +41,15 @@ vi.mock("../../repositories/incidentShareRepository.js", () => ({
   },
 }));
 
+// License/entitlement gating is covered by middleware/requireProduct.test.ts. These tests cover
+// tenant scoping, so the CAD product gate is passed through. Without this, the fixture user has no
+// NEXCORT_CORE claim and every request returns 403 PRODUCT_NOT_LICENSED before tenant logic runs,
+// which made the cross-tenant denials pass for the wrong reason.
+vi.mock("../../middleware/requireProduct.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../middleware/requireProduct.js")>()),
+  requireCad: async () => null,
+}));
+
 describe("cross-tenant isolation", () => {
   beforeEach(() => {
     mockIncidentGet.mockReset();

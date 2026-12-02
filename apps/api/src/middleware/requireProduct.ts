@@ -29,14 +29,13 @@
  * ─────────────────────────────────────────
  *
  *  NEXCORT_CORE
- *    Fast path: hasRapidCortexDashboardAccess(user) from session-product.ts.
- *    Checks planId + subscriptionStatus + customerType from JWT.
- *    No DynamoDB call needed for most cases.
+ *    JWT-only: planId in CORE_ENTITLED_PLAN_IDS (monetization/entitlements.ts) AND
+ *    custom:subStatus active|trial. Fails closed on any other plan or status.
  *
  *  NEXCORT_CAD
- *    Fast path: JWT `custom:addons` contains any `cad.*` key.
- *    Fallback: DynamoDB agencies table `addons[]` array.
- *    CAD-specific addons: cad.discovery, cad.readonly, cad.writeback_assisted, etc.
+ *    Fast path: JWT `custom:addons` contains `cad_integration`.
+ *    Fallback: DynamoDB agencies table `addons[]` contains `cad_integration`.
+ *    The prefix form (`cad.*`) is no longer accepted; no live agency record carries it.
  *
  *  NEXCORT_RMS
  *    JWT `custom:entitlements` contains `records_management` or `rms_access`.
@@ -67,7 +66,7 @@
 
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import {
-  hasRapidCortexDashboardAccess,
+  isCoreEntitledPlan,
   parseEntitlementsClaim,
   type UserContext,
 } from "rapid-cortex-shared";
@@ -122,17 +121,25 @@ async function cachedAgencyAddons(agencyId: string): Promise<CachedAgency> {
 
 // ── Per-product entitlement resolvers ────────────────────────────────────────
 
-function hasCore(user: UserContext): boolean {
-  // JWT-only: plan + subscription + customerType check (no DDB needed).
-  return hasRapidCortexDashboardAccess(user);
+/**
+ * NEXCORT_CORE: canonical core-entitled plan (essential | command | enterprise_statewide) with
+ * `custom:subStatus` active/trial. JWT-only, no DynamoDB call. Anything else fails closed.
+ * Deliberately does not use hasRapidCortexDashboardAccess, which accepts any non-empty planId.
+ */
+function hasCore(user: UserContext, claims: Record<string, unknown> | null | undefined): boolean {
+  const rawSub = claims?.["custom:subStatus"];
+  return isCoreEntitledPlan(user.planId, typeof rawSub === "string" ? rawSub : undefined);
 }
 
+/** Single CAD entitlement key. Canonical SKU id from the monetization catalog. */
+const CAD_ENTITLEMENT_KEY = "cad_integration";
+
 function hasCadFromJwt(addons: string[]): boolean {
-  return addons.some((a) => a.startsWith("cad."));
+  return addons.includes(CAD_ENTITLEMENT_KEY);
 }
 
 function hasCadFromAgency(agencyAddons: string[]): boolean {
-  return agencyAddons.some((a) => a.startsWith("cad."));
+  return agencyAddons.includes(CAD_ENTITLEMENT_KEY);
 }
 
 function hasRmsFromJwt(ents: Set<string>, addons: string[]): boolean {
@@ -173,7 +180,7 @@ export function requireProduct(...products: NexCortiQProduct[]): LambdaMiddlewar
 
     for (const product of products) {
       if (product === "NEXCORT_CORE") {
-        if (!hasCore(user)) missing.push(product);
+        if (!hasCore(user, claims)) missing.push(product);
         continue;
       }
 
@@ -255,7 +262,7 @@ export function requireProduct(...products: NexCortiQProduct[]): LambdaMiddlewar
 /** Gate: active NexCort iQ platform subscription (dashboard access). */
 export const requireCore: LambdaMiddleware = requireProduct("NEXCORT_CORE");
 
-/** Gate: NEXCORT_CORE + CAD integration addon (any cad.* key). */
+/** Gate: NEXCORT_CORE + CAD integration addon (`cad_integration`). */
 export const requireCad: LambdaMiddleware = requireProduct("NEXCORT_CORE", "NEXCORT_CAD");
 
 /** Gate: NEXCORT_CORE + RMS module (rms.* addon or records_management entitlement). */
