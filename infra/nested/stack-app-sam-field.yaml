@@ -436,6 +436,8 @@ Resources:
 
   FieldCommandHttpIntegration:
     Type: AWS::ApiGatewayV2::Integration
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       IntegrationType: AWS_PROXY
@@ -452,6 +454,8 @@ Resources:
 
   RouteFieldAccessRequests:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/access-requests"
@@ -459,6 +463,8 @@ Resources:
 
   RouteFieldCommandProxy:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "ANY /api/field/command/{proxy+}"
@@ -466,6 +472,8 @@ Resources:
 
   RouteFieldBootstrap:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "GET /api/field/bootstrap"
@@ -473,6 +481,8 @@ Resources:
 
   RouteFieldConfig:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "ANY /api/field/config"
@@ -480,6 +490,8 @@ Resources:
 
   RouteFieldDevicesRoot:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "ANY /api/field/devices"
@@ -487,6 +499,8 @@ Resources:
 
   RouteFieldDevicesProxy:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "ANY /api/field/devices/{proxy+}"
@@ -494,6 +508,8 @@ Resources:
 
   RouteFieldResponderProxy:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "ANY /api/field/responder/{proxy+}"
@@ -501,6 +517,8 @@ Resources:
 
   RouteFieldAdminProxy:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "ANY /api/field/admin/{proxy+}"

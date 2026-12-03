@@ -817,6 +817,8 @@ Resources:
 
   AgencyApiIntegration:
     Type: AWS::ApiGatewayV2::Integration
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       IntegrationType: AWS_PROXY
@@ -835,6 +837,8 @@ Resources:
   # most specific matching route, so this wins and VisionHttpFunction (and its IAM) is untouched.
   RouteVehicleConnectAgency:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "ANY /api/vision/vehicle-connect/{proxy+}"

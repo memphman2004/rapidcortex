@@ -469,6 +469,8 @@ Resources:
 
   C2cHttpIntegrationV2:
     Type: AWS::ApiGatewayV2::Integration
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       IntegrationType: AWS_PROXY
@@ -477,6 +479,8 @@ Resources:
 
   C2cWebhookIntegrationV2:
     Type: AWS::ApiGatewayV2::Integration
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       IntegrationType: AWS_PROXY
@@ -501,6 +505,8 @@ Resources:
 
   RouteC2cProxyV2:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "ANY /api/c2c/{proxy+}"
@@ -510,6 +516,8 @@ Resources:
 
   RouteC2cWebhookAV2:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-a/events"
@@ -518,6 +526,8 @@ Resources:
 
   RouteC2cWebhookBV2:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-b/events"
@@ -526,6 +536,8 @@ Resources:
 
   RouteC2cWebhookCV2:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-c/events"
@@ -534,6 +546,8 @@ Resources:
 
   RouteC2cWebhookDV2:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-d/events"
@@ -542,6 +556,8 @@ Resources:
 
   RouteC2cWebhookEV2:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-e/events"
@@ -550,6 +566,8 @@ Resources:
 
   RouteC2cWebhookFV2:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-f/events"
@@ -558,6 +576,8 @@ Resources:
 
   RouteC2cWebhookGV2:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-g/events"
@@ -566,6 +586,8 @@ Resources:
 
   RouteC2cWebhookHV2:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/cad-h/events"
@@ -574,6 +596,8 @@ Resources:
 
   RouteC2cWebhookSlotV2:
     Type: AWS::ApiGatewayV2::Route
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ApiId: !Ref HttpApiId
       RouteKey: "POST /api/public/c2c/{agencyId}/{slot}/events"

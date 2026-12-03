@@ -666,6 +666,8 @@ Globals:
     Runtime: nodejs20.x
     Timeout: 10
     MemorySize: 512
+    Layers:
+      - !Ref NodeDepsLayer
     Environment:
       Variables:
         RC_RUNTIME_CONFIG_JSON: !Sub
